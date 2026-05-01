@@ -1,4 +1,4 @@
-use crate::ai_handler::AiHandler;
+use crate::ai_handler::{AiHandler, ToolDef};
 use crate::config::AppConfig;
 use crate::error::Result;
 use crate::git_provider::{self, FileDiff, GitProvider, InlineComment};
@@ -28,18 +28,107 @@ pub async fn run_review(
 ) -> Result<ReviewResult> {
     let (mut ctx, pr) = super::build_prompt_context_with_cache(provider, config).await?;
 
+    // Annotate diff with line numbers so the AI reports accurate line references
+    ctx.diff = git_provider::annotate_diff_lines(&ctx.diff);
+
     // Render project-specific review extra prompt based on repo full name
     ctx.project_review_extra =
         prompts.render_project_review_extra(&pr.base_repo_full_name, &ctx)?;
 
     let (system, user) = prompts.review_prompts(&ctx)?;
-    let response = ai.complete(&system, &user).await?;
+
+    // Build readfile tool for local file access
+    let readfile_tool = build_readfile_tool();
+
+    let response = ai.complete_with_tools(&system, &user, vec![readfile_tool]).await?;
 
     let yaml_str = extract_yaml(&response);
     let findings = parse_findings(yaml_str);
     let markdown = format_review_markdown(yaml_str, &findings);
 
     Ok(ReviewResult { markdown, findings })
+}
+
+fn build_readfile_tool() -> ToolDef {
+    ToolDef {
+        name: "readfile".into(),
+        description: "读取本地文件内容。path 为绝对路径或相对路径，offset 为起始行号（从1开始），limit 为最多读取行数。".into(),
+        parameters: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "要读取的文件路径（绝对路径或相对路径）"
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "起始行号（从1开始），不填则从开头"
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "最多读取的行数，不填则读取全部"
+                }
+            },
+            "required": ["path"]
+        }),
+        execute: Box::new(|_name, args_json| {
+            let args: serde_json::Value = match serde_json::from_str(args_json) {
+                Ok(v) => v,
+                Err(e) => return format!("Error parsing arguments: {e}"),
+            };
+
+            let path_str = match args["path"].as_str() {
+                Some(p) => p,
+                None => return "Error: missing 'path' parameter".into(),
+            };
+
+            let path = if path_str.starts_with('/') {
+                std::path::PathBuf::from(path_str)
+            } else {
+                match std::env::current_dir() {
+                    Ok(dir) => dir.join(path_str),
+                    Err(e) => return format!("Error resolving path: {e}"),
+                }
+            };
+
+            if !path.exists() {
+                return format!("Error: file not found: {}", path.display());
+            }
+
+            let content = match std::fs::read_to_string(&path) {
+                Ok(c) => c,
+                Err(e) => return format!("Error reading file: {e}"),
+            };
+
+            let lines: Vec<&str> = content.lines().collect();
+            let total = lines.len();
+
+            let offset = args["offset"].as_u64().map(|o| (o as usize).saturating_sub(1));
+            let limit = args["limit"].as_u64().map(|l| l as usize);
+
+            let start = offset.unwrap_or(0);
+            let end = limit.map(|l| (start + l).min(total)).unwrap_or(total);
+
+            if start >= total {
+                return format!("File has {total} lines, offset {} out of range", start + 1);
+            }
+
+            let selected: Vec<String> = lines[start..end]
+                .iter()
+                .enumerate()
+                .map(|(i, line)| format!("{:>6}\t{}", start + i + 1, line))
+                .collect();
+
+            format!(
+                "File: {} (lines {}-{}, total {})\n{}",
+                path.display(),
+                start + 1,
+                end,
+                total,
+                selected.join("\n")
+            )
+        }),
+    }
 }
 
 fn parse_findings(yaml_str: &str) -> Vec<ReviewFinding> {

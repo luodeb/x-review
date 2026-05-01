@@ -9,7 +9,7 @@ description = "Rust MCP server for AI-powered PR review (GitHub, Gitee, Gitea)"
 rmcp = { version = "1.5", features = ["server", "macros", "transport-io", "transport-streamable-http-server"] }
 
 # Async runtime
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "io-std", "signal", "process"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "io-std", "signal", "process", "fs"] }
 
 # HTTP
 reqwest = { version = "0.12", features = ["json"] }
@@ -18,8 +18,7 @@ axum = "0.8"
 # GitHub API
 octocrab = "0.44"
 
-# AI/LLM
-async-openai = "0.28"
+# AI/LLM (raw reqwest-based OpenAI client with tool-call support)
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

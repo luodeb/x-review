@@ -79,7 +79,7 @@ fn default_temperature() -> f32 {
     0.2
 }
 fn default_max_tokens() -> u32 {
-    4096
+    1000000
 }
 fn default_gitee_url() -> String {
     "https://gitee.com".into()

@@ -108,6 +108,59 @@ pub trait GitProvider: Send + Sync {
     }
 }
 
+/// Annotate a unified diff with new-file line numbers.
+///
+/// Each context line (space prefix) and added line (+ prefix) gets a `L{n}` prefix
+/// so the AI can reference exact line numbers without guessing from hunk headers.
+/// Removed lines and diff headers are left unchanged.
+///
+/// Input:
+/// ```diff
+/// @@ -50,3 +50,5 @@ fn foo() {
+///  context
+/// -old
+/// +new1
+/// +new2
+/// ```
+///
+/// Output:
+/// ```diff
+/// @@ -50,3 +50,5 @@ fn foo() {
+/// L50  context
+/// -old
+/// L52 +new1
+/// L53 +new2
+/// ```
+pub fn annotate_diff_lines(diff: &str) -> String {
+    let mut result = String::with_capacity(diff.len() + diff.len() / 8);
+    let mut new_line: u64 = 0;
+
+    for line in diff.lines() {
+        if let Some(rest) = line.strip_prefix("@@ ") {
+            // Parse @@ -old_start[,old_count] +new_start[,new_count] @@
+            if let Some(plus_part) = rest.split('+').nth(1)
+                && let Some(start_str) = plus_part.split(',').next()
+                && let Ok(n) = start_str.trim().parse::<u64>()
+            {
+                new_line = n.saturating_sub(1);
+            }
+            result.push_str(line);
+            result.push('\n');
+        } else if line.starts_with('+') || line.starts_with(' ') {
+            new_line += 1;
+            result.push_str("L");
+            let _ = write!(result, "{new_line} {line}\n");
+        } else {
+            result.push_str(line);
+            result.push('\n');
+        }
+    }
+
+    result
+}
+
+use std::fmt::Write;
+
 pub fn create_provider(pr_url: &str, config: &AppConfig) -> Result<Box<dyn GitProvider>> {
     let parsed = ParsedPrUrl::parse(pr_url)?;
 

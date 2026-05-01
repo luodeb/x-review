@@ -33,6 +33,7 @@ pub async fn build_prompt_context(
         changed_file_list: vec![],
         linux_source_path: String::new(),
         project_review_extra: String::new(),
+        profiles_dir: String::new(),
     })
 }
 
@@ -106,6 +107,10 @@ pub async fn build_prompt_context_with_cache(
         String::new()
     };
 
+    let profiles_dir = crate::prompts::resolve_projects_dir()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+
     let ctx = PromptContext {
         title: pr.title.clone(),
         branch: format!("{} -> {}", pr.source_branch, pr.target_branch),
@@ -122,6 +127,7 @@ pub async fn build_prompt_context_with_cache(
         changed_file_list,
         linux_source_path,
         project_review_extra: String::new(),
+        profiles_dir,
     };
 
     Ok((ctx, pr))

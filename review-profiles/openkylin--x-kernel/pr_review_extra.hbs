@@ -27,4 +27,26 @@
    - 验证行为语义是否与 Linux 匹配
    - 在发现中注明 Linux 内核中的做法及对应的源文件和行号
 
-4. **Rust 惯用法检查**：这个写法在 Rust 中是否遵循社区共同认可的习惯、模式与最佳实践（体现在官方文档、Clippy 建议、Rust API 设计指南中）？如果不是，说明更好的做法。
+4. **syscall 编码约束**：审查 syscall 实现时必须检查以下约束：
+   - **函数签名**：所有 syscall 必须返回 `KResult<isize>`，函数名以 `sys_` 开头
+   - **UserPtr 安全访问**：
+     - 用户空间指针必须使用 `UserPtr<T>`（可写）或 `UserConstPtr<T>`（只读）包装，不得直接使用裸指针 `*mut T`/`*const T` 作为用户空间地址参数
+     - 写入用户内存必须通过 `write_vm()`、`write_vm_slice()` 等 `osvm` trait 方法，禁止裸指针解引用写入
+     - 读取用户内存必须通过 `read_vm()`、`read_uninit()`、`load_vm_vec()`、`load_string()` 等方法
+     - 可选指针（可能为 NULL 的输出参数）必须先用 `check_non_null()` 判断再访问
+   - **参数校验**：syscall 入口处必须校验所有参数的合法性（flags 范围、size 上限、fd 有效性等），校验失败返回对应的 `KError`
+   - **错误码一致性**：错误返回值必须与 Linux 同一 syscall 使用的 `errno` 语义一致（如 `EFAULT` → `KError::BadAddress`、`EINVAL` → `KError::InvalidInput`）
+
+5. **Rust 惯用法检查**：这个写法在 Rust 中是否遵循社区共同认可的习惯、模式与最佳实践（体现在官方文档、Clippy 建议、Rust API 设计指南中）？如果不是，说明更好的做法。
+
+6. **Asterinas 编码规范符合度**（完整规范可用 `readfile` 工具读取 `{{profiles_dir}}/openkylin--x-kernel/asterinas-coding-guidelines.md`）：
+   - **命名**：描述性命名、名称中编码单位（如 `timeout_ns`）、布尔名用 `is_`/`has_` 前缀、闭包变量以 `_fn` 结尾、类型名遵循 CamelCase + 缩写标题大小写（如 `Tcp` 而非 `TCP`）
+   - **注释**：解释 why 而非 what、记录非显而易见的设计决策、引用 POSIX/Linux man page 等规范来源
+   - **函数**：保持小而聚焦、不混合抽象层级、最小化嵌套（<3 层）、避免布尔参数
+   - **类型**：用类型系统使非法状态不可表示（newtype/enum）、对封闭集合优先用 enum 而非 `dyn Trait`、字段通过 getter 封装
+   - **unsafe**：每个 `unsafe` 块必须有 `// SAFETY:` 注释、unsafe 函数必须文档化 `# Safety` 条件、在最小模块边界内推理安全性
+   - **并发**：建立一致的加锁顺序并文档化、持有自旋锁时禁止 I/O 或阻塞、相关字段用锁而非多个 Atomic、临界区不得跨越锁边界
+   - **错误处理**：使用 `?` 传播错误，禁止在合理失败场景使用 `.unwrap()`
+   - **性能**：热路径避免 O(n) 算法、最小化不必要的拷贝和分配、不过早优化
+   - **防御编程**：正确性不变量用 `debug_assert!` 而非 `assert!`
+   - **边界验证**：syscall 入口点为验证边界，所有用户输入必须在此验证，内部函数可信任已验证的值

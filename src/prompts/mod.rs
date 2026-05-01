@@ -160,6 +160,8 @@ pub struct PromptContext {
     /// Pre-rendered project-specific review extra content.
     /// Empty string when no project template matches.
     pub project_review_extra: String,
+    /// Absolute path to the review-profiles directory (for readfile access).
+    pub profiles_dir: String,
 }
 
 #[derive(Debug, Serialize)]

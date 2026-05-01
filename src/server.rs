@@ -567,8 +567,8 @@ impl ServerHandler for XReviewServer {
              或使用高层工具（review_pr、describe_pr、improve_code、ask_question）进行 AI 分析。\n\n\
              ## 审查最佳实践\n\
              在审查 PR 时：\n\
-             - 优先使用 `readfile` 工具读取变更文件的完整源码和相关上下文文件，理解完整函数和模块结构后再给出审查意见。\n\
-             - `readfile` 读取的是本地 git 缓存中的代码，速度快且无 API 限制，可反复读取不同文件。\n\
+             - 优先使用 `readfile` 工具读取变更文件和相关上下文文件。**高效读取**：diff 中已包含行号范围，使用 `offset` 和 `limit` 参数只读取变更附近的代码（如变更在第 50-80 行，用 `offset=40, limit=60` 读取前后各 10 行上下文）。只有需要理解整体结构时才读取整个文件。大文件（>200 行）不要一次读完，按行号范围分段读取。\n\
+             - `readfile` 读取的是本地 git 缓存中的代码，速度快且无 API 限制，可反复读取不同文件和不同行范围。\n\
              - 不仅要读取 diff 中直接修改的文件，还要读取被调用、被引用的相关文件以理解变更的影响范围。\n\
              - 使用 `post_inline_comment` 对具体代码行发表行内评论。\n\
              - 使用 `post_code_suggestion` 建议具体的代码修改，PR 作者可以直接接受并应用。优先使用此工具而非纯文字描述修改。\n\

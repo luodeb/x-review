@@ -1,0 +1,30 @@
+## openkylin/x-kernel 项目专属审查要求
+
+本 PR 属于 openkylin/x-kernel 项目（基于 Linux 内核的 Rust 重写），请额外执行以下审查：
+
+{{#if linux_source_path}}
+**Linux 内核源码路径：** `{{linux_source_path}}`
+
+你可以使用 `readfile` 工具读取 Linux 内核源码中的对应文件，以便与 Linux 原生实现进行对比。例如：
+- syscall 实现参考：`{{linux_source_path}}/kernel/`、`{{linux_source_path}}/fs/`
+- POSIX 语义参考：`{{linux_source_path}}/kernel/sys.c`、`{{linux_source_path}}/fs/open.c` 等
+- ioctl 处理参考：`{{linux_source_path}}/fs/ioctl.c`、`{{linux_source_path}}/drivers/tty/tty_io.c`
+- 其他模块：根据变更文件路径，在 `{{linux_source_path}}` 中找到对应的 Linux 实现
+{{/if}}
+
+### 审查维度：
+
+1. **代码写法合理性**：检查每一个改动是否存在更合理的写法，或者项目中有类似的写法比这个更好，或者是否有现成的接口可以直接调用。请使用 `readfile` 工具读取项目中的相关代码进行对比。
+
+2. **第三方 crate 使用**：是否可以使用知名的第三方 Rust crate 来替代手写实现？例如：
+   - hash 值计算：`sha2`、`digest`、`md-5` 等
+   - 加密算法：`ring`、`rustls`、`aes-gcm` 等
+   - 其他场景是否有成熟的 crate 可以简化代码
+
+3. **Linux 一致性验证**：如果改动涉及 syscall、POSIX 语义、或 Linux 内核设计模式，必须：
+   - 使用 `readfile` 工具读取 `{{linux_source_path}}` 中对应的 Linux 内核源码
+   - 验证 syscall 返回值是否与 Linux 一致
+   - 验证行为语义是否与 Linux 匹配
+   - 在发现中注明 Linux 内核中的做法及对应的源文件和行号
+
+4. **Rust 惯用法检查**：这个写法在 Rust 中是否遵循社区共同认可的习惯、模式与最佳实践（体现在官方文档、Clippy 建议、Rust API 设计指南中）？如果不是，说明更好的做法。

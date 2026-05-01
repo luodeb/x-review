@@ -1,0 +1,5 @@
+# x-kernel review profile environment variables
+# LINUX_SOURCE_PATH can be absolute or relative to the working directory.
+# If set, x-review uses this path directly instead of downloading Linux source.
+# If not set or the path doesn't exist, x-review falls back to auto-download.
+LINUX_SOURCE_PATH=.x-review-cache/linux-7.0

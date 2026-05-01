@@ -1,0 +1,43 @@
+请审查以下 Pull Request：
+
+**标题：** {{title}}
+**分支：** {{branch}}
+**语言：** {{language}}
+
+{{#if description}}
+**描述：**
+{{description}}
+{{/if}}
+
+{{#if commit_messages}}
+**近期提交：**
+{{#each commit_messages}}
+- {{this}}
+{{/each}}
+{{/if}}
+
+{{#if changed_file_list}}
+**变更文件列表：**
+{{#each changed_file_list}}
+- `{{path}}` ({{status}}, +{{additions}}/-{{deletions}})
+{{/each}}
+{{/if}}
+
+**Diff：**
+```diff
+{{diff}}
+```
+
+{{#if cache_path}}
+**本地代码缓存路径：** `{{cache_path}}`
+
+请使用 `readfile` 工具主动读取变更文件和相关文件的完整内容，深入理解代码上下文后再进行审查。你可以读取：
+- 上述变更文件的完整代码
+- 被调用或引用的其他文件
+- 测试文件、配置文件等上下文
+- 任何有助于理解变更影响的文件
+{{/if}}
+
+{{{project_review_extra}}}
+
+请按照指定的 YAML 格式给出审查结果，所有文本内容使用中文。

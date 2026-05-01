@@ -29,10 +29,8 @@ pub async fn run_review(
     let (mut ctx, pr) = super::build_prompt_context_with_cache(provider, config).await?;
 
     // Render project-specific review extra prompt based on repo full name
-    ctx.project_review_extra = prompts.render_project_review_extra(
-        &pr.base_repo_full_name,
-        &ctx,
-    )?;
+    ctx.project_review_extra =
+        prompts.render_project_review_extra(&pr.base_repo_full_name, &ctx)?;
 
     let (system, user) = prompts.review_prompts(&ctx)?;
     let response = ai.complete(&system, &user).await?;
@@ -55,21 +53,24 @@ fn parse_findings(yaml_str: &str) -> Vec<ReviewFinding> {
         None => return vec![],
     };
 
-    findings_val.iter().map(|f| {
-        let file = f["file"].as_str().unwrap_or("-").to_string();
-        let line = f["line"].as_u64();
-        let position = f["position"].as_u64();
-        ReviewFinding {
-            finding_type: f["type"].as_str().unwrap_or("Unknown").to_string(),
-            severity: f["severity"].as_str().unwrap_or("Medium").to_string(),
-            file,
-            line,
-            position,
-            title: f["title"].as_str().unwrap_or("").to_string(),
-            description: f["description"].as_str().unwrap_or("").to_string(),
-            suggestion: f["suggestion"].as_str().unwrap_or("").to_string(),
-        }
-    }).collect()
+    findings_val
+        .iter()
+        .map(|f| {
+            let file = f["file"].as_str().unwrap_or("-").to_string();
+            let line = f["line"].as_u64();
+            let position = f["position"].as_u64();
+            ReviewFinding {
+                finding_type: f["type"].as_str().unwrap_or("Unknown").to_string(),
+                severity: f["severity"].as_str().unwrap_or("Medium").to_string(),
+                file,
+                line,
+                position,
+                title: f["title"].as_str().unwrap_or("").to_string(),
+                description: f["description"].as_str().unwrap_or("").to_string(),
+                suggestion: f["suggestion"].as_str().unwrap_or("").to_string(),
+            }
+        })
+        .collect()
 }
 
 fn format_review_markdown(yaml_str: &str, findings: &[ReviewFinding]) -> String {
@@ -116,8 +117,11 @@ pub async fn post_review_inline(
 
         let body = format!(
             "**[{}] {}（{}）**\n\n{}\n\n{}",
-            finding.severity, finding.title, finding.finding_type,
-            finding.description, finding.suggestion
+            finding.severity,
+            finding.title,
+            finding.finding_type,
+            finding.description,
+            finding.suggestion
         );
 
         let comment = InlineComment {

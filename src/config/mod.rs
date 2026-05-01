@@ -10,12 +10,10 @@ impl AppConfig {
         dotenvy::from_path_override(".env").ok();
 
         let config = if config_path.exists() {
-            let content = std::fs::read_to_string(config_path).map_err(|e| {
-                XReviewError::Config(format!("Failed to read config file: {e}"))
-            })?;
-            let mut config: AppConfig = toml::from_str(&content).map_err(|e| {
-                XReviewError::Config(format!("Failed to parse config TOML: {e}"))
-            })?;
+            let content = std::fs::read_to_string(config_path)
+                .map_err(|e| XReviewError::Config(format!("Failed to read config file: {e}")))?;
+            let mut config: AppConfig = toml::from_str(&content)
+                .map_err(|e| XReviewError::Config(format!("Failed to parse config TOML: {e}")))?;
             config.merge_env_vars();
             config
         } else {

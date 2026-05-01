@@ -12,7 +12,13 @@ pub struct GiteeProvider {
 }
 
 impl GiteeProvider {
-    pub fn new(owner: &str, repo: &str, pr_number: u64, base_url: &str, token: &str) -> Result<Self> {
+    pub fn new(
+        owner: &str,
+        repo: &str,
+        pr_number: u64,
+        base_url: &str,
+        token: &str,
+    ) -> Result<Self> {
         let client = reqwest::Client::new();
         Ok(Self {
             owner: owner.to_string(),
@@ -34,13 +40,18 @@ impl GiteeProvider {
             "/repos/{}/{}/pulls/{}",
             self.owner, self.repo, self.pr_number
         ));
-        let resp: serde_json::Value = self.client.get(&url)
+        let resp: serde_json::Value = self
+            .client
+            .get(&url)
             .query(&[("access_token", &self.token)])
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee get PR for SHA: {e}")))?
-            .json().await
+            .json()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee parse PR SHA: {e}")))?;
-        resp["head"]["sha"].as_str()
+        resp["head"]["sha"]
+            .as_str()
             .map(String::from)
             .ok_or_else(|| XReviewError::Api("Missing head.sha in Gitee PR response".into()))
     }
@@ -57,32 +68,49 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/pulls/{}",
             self.owner, self.repo, self.pr_number
         ));
-        let resp: serde_json::Value = self.client.get(&url)
+        let resp: serde_json::Value = self
+            .client
+            .get(&url)
             .query(&[("access_token", &self.token)])
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee get PR: {e}")))?
-            .json().await
+            .json()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee parse PR: {e}")))?;
 
         Ok(PullRequest {
             number: resp["number"].as_u64().unwrap_or(self.pr_number),
             title: resp["title"].as_str().unwrap_or_default().to_string(),
             body: resp["body"].as_str().map(String::from),
-            author: resp["user"]["login"].as_str().unwrap_or_default().to_string(),
+            author: resp["user"]["login"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
             source_branch: resp["head"]["ref"].as_str().unwrap_or_default().to_string(),
             target_branch: resp["base"]["ref"].as_str().unwrap_or_default().to_string(),
             state: resp["state"].as_str().unwrap_or_default().to_string(),
             url: resp["html_url"].as_str().unwrap_or_default().to_string(),
             created_at: resp["created_at"].as_str().unwrap_or_default().to_string(),
             updated_at: resp["updated_at"].as_str().unwrap_or_default().to_string(),
-            base_clone_url: resp["base"]["repo"]["clone_url"].as_str()
+            base_clone_url: resp["base"]["repo"]["clone_url"]
+                .as_str()
                 .or_else(|| resp["base"]["repo"]["html_url"].as_str())
-                .unwrap_or_default().to_string(),
-            head_clone_url: resp["head"]["repo"]["clone_url"].as_str()
+                .unwrap_or_default()
+                .to_string(),
+            head_clone_url: resp["head"]["repo"]["clone_url"]
+                .as_str()
                 .or_else(|| resp["head"]["repo"]["html_url"].as_str())
-                .unwrap_or_default().to_string(),
-            base_repo_full_name: resp["base"]["repo"]["full_name"].as_str().unwrap_or_default().to_string(),
-            head_repo_full_name: resp["head"]["repo"]["full_name"].as_str().unwrap_or_default().to_string(),
+                .unwrap_or_default()
+                .to_string(),
+            base_repo_full_name: resp["base"]["repo"]["full_name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+            head_repo_full_name: resp["head"]["repo"]["full_name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
             head_sha: resp["head"]["sha"].as_str().unwrap_or_default().to_string(),
         })
     }
@@ -92,53 +120,66 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/pulls/{}/files",
             self.owner, self.repo, self.pr_number
         ));
-        let resp: Vec<serde_json::Value> = self.client.get(&url)
+        let resp: Vec<serde_json::Value> = self
+            .client
+            .get(&url)
             .query(&[("access_token", &self.token)])
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee list files: {e}")))?
-            .json().await
+            .json()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee parse files: {e}")))?;
 
-        Ok(resp.into_iter().map(|f| {
-            let filename = f["filename"].as_str().unwrap_or_default().to_string();
-            // Gitee: patch can be {"diff": "..."} object or a string
-            let patch = if f["patch"].is_string() {
-                f["patch"].as_str().map(String::from)
-            } else if f["patch"]["diff"].is_string() {
-                f["patch"]["diff"].as_str().map(String::from)
-            } else {
-                None
-            };
-            // Gitee: additions/deletions may be strings or numbers
-            let additions = f["additions"].as_u64()
-                .or_else(|| f["additions"].as_str().and_then(|s| s.parse().ok()))
-                .unwrap_or(0) as u32;
-            let deletions = f["deletions"].as_u64()
-                .or_else(|| f["deletions"].as_str().and_then(|s| s.parse().ok()))
-                .unwrap_or(0) as u32;
-            // Gitee: status can be null, infer from new_file/deleted_file/renamed_file
-            let status = if f["new_file"].as_bool() == Some(true) {
-                FileStatus::Added
-            } else if f["deleted_file"].as_bool() == Some(true) {
-                FileStatus::Removed
-            } else if f["renamed_file"].as_bool() == Some(true) {
-                FileStatus::Renamed
-            } else {
-                f["status"].as_str().map(gitee_status).unwrap_or(FileStatus::Modified)
-            };
+        Ok(resp
+            .into_iter()
+            .map(|f| {
+                let filename = f["filename"].as_str().unwrap_or_default().to_string();
+                // Gitee: patch can be {"diff": "..."} object or a string
+                let patch = if f["patch"].is_string() {
+                    f["patch"].as_str().map(String::from)
+                } else if f["patch"]["diff"].is_string() {
+                    f["patch"]["diff"].as_str().map(String::from)
+                } else {
+                    None
+                };
+                // Gitee: additions/deletions may be strings or numbers
+                let additions = f["additions"]
+                    .as_u64()
+                    .or_else(|| f["additions"].as_str().and_then(|s| s.parse().ok()))
+                    .unwrap_or(0) as u32;
+                let deletions = f["deletions"]
+                    .as_u64()
+                    .or_else(|| f["deletions"].as_str().and_then(|s| s.parse().ok()))
+                    .unwrap_or(0) as u32;
+                // Gitee: status can be null, infer from new_file/deleted_file/renamed_file
+                let status = if f["new_file"].as_bool() == Some(true) {
+                    FileStatus::Added
+                } else if f["deleted_file"].as_bool() == Some(true) {
+                    FileStatus::Removed
+                } else if f["renamed_file"].as_bool() == Some(true) {
+                    FileStatus::Renamed
+                } else {
+                    f["status"]
+                        .as_str()
+                        .map(gitee_status)
+                        .unwrap_or(FileStatus::Modified)
+                };
 
-            FileDiff {
-                path: filename.clone(),
-                old_path: f["old_path"].as_str()
-                    .filter(|p| *p != filename)
-                    .map(String::from),
-                status,
-                additions,
-                deletions,
-                patch,
-                language: super::github::detect_language(&filename),
-            }
-        }).collect())
+                FileDiff {
+                    path: filename.clone(),
+                    old_path: f["old_path"]
+                        .as_str()
+                        .filter(|p| *p != filename)
+                        .map(String::from),
+                    status,
+                    additions,
+                    deletions,
+                    patch,
+                    language: super::github::detect_language(&filename),
+                }
+            })
+            .collect())
     }
 
     async fn get_pr_diff(&self) -> Result<String> {
@@ -159,12 +200,17 @@ impl GitProvider for GiteeProvider {
                 "/repos/{}/{}/pulls/{}",
                 self.owner, self.repo, self.pr_number
             ));
-            let resp = self.client.get(&url)
+            let resp = self
+                .client
+                .get(&url)
                 .query(&[("access_token", &self.token)])
                 .header("Accept", "text/plain")
-                .send().await
+                .send()
+                .await
                 .map_err(|e| XReviewError::Api(format!("Gitee get diff: {e}")))?;
-            return resp.text().await
+            return resp
+                .text()
+                .await
                 .map_err(|e| XReviewError::Api(format!("Gitee read diff: {e}")));
         }
         Ok(diff)
@@ -175,40 +221,33 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/pulls/{}/comments",
             self.owner, self.repo, self.pr_number
         ));
-        let resp: Vec<serde_json::Value> = self.client.get(&url)
-            .query(&[("access_token", &self.token), ("page", &"1".to_string()), ("per_page", &"100".to_string())])
-            .send().await
+        let resp: Vec<serde_json::Value> = self
+            .client
+            .get(&url)
+            .query(&[
+                ("access_token", &self.token),
+                ("page", &"1".to_string()),
+                ("per_page", &"100".to_string()),
+            ])
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee comments: {e}")))?
-            .json().await
+            .json()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee parse comments: {e}")))?;
 
-        Ok(resp.into_iter().map(|c| Comment {
-            id: c["id"].as_u64().unwrap_or(0),
-            author: c["user"]["login"].as_str().unwrap_or_default().to_string(),
-            body: c["body"].as_str().unwrap_or_default().to_string(),
-            created_at: c["created_at"].as_str().unwrap_or_default().to_string(),
-            file: c["path"].as_str().map(String::from),
-            line: c["line"].as_u64(),
-            is_review_comment: c["path"].is_string(),
-        }).collect())
-    }
-
-    async fn get_labels(&self) -> Result<Vec<Label>> {
-        let url = self.api_url(&format!(
-            "/repos/{}/{}/issues/{}/labels",
-            self.owner, self.repo, self.pr_number
-        ));
-        let resp: Vec<serde_json::Value> = self.client.get(&url)
-            .query(&[("access_token", &self.token)])
-            .send().await
-            .map_err(|e| XReviewError::Api(format!("Gitee labels: {e}")))?
-            .json().await
-            .map_err(|e| XReviewError::Api(format!("Gitee parse labels: {e}")))?;
-
-        Ok(resp.into_iter().map(|l| Label {
-            name: l["name"].as_str().unwrap_or_default().to_string(),
-            color: l["color"].as_str().map(String::from),
-        }).collect())
+        Ok(resp
+            .into_iter()
+            .map(|c| Comment {
+                id: c["id"].as_u64().unwrap_or(0),
+                author: c["user"]["login"].as_str().unwrap_or_default().to_string(),
+                body: c["body"].as_str().unwrap_or_default().to_string(),
+                created_at: c["created_at"].as_str().unwrap_or_default().to_string(),
+                file: c["path"].as_str().map(String::from),
+                line: c["line"].as_u64(),
+                is_review_comment: c["path"].is_string(),
+            })
+            .collect())
     }
 
     async fn post_comment(&self, body: &str) -> Result<()> {
@@ -216,10 +255,12 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/issues/{}/comments",
             self.owner, self.repo, self.pr_number
         ));
-        self.client.post(&url)
+        self.client
+            .post(&url)
             .query(&[("access_token", &self.token)])
             .json(&serde_json::json!({ "body": body }))
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee post comment: {e}")))?;
         Ok(())
     }
@@ -236,10 +277,12 @@ impl GitProvider for GiteeProvider {
         if let Some(b) = body {
             json.insert("body".into(), serde_json::Value::String(b.into()));
         }
-        self.client.patch(&url)
+        self.client
+            .patch(&url)
             .query(&[("access_token", &self.token)])
             .json(&json)
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee update PR: {e}")))?;
         Ok(())
     }
@@ -249,17 +292,20 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/issues/{}/labels",
             self.owner, self.repo, self.pr_number
         ));
-        self.client.post(&url)
+        self.client
+            .post(&url)
             .query(&[("access_token", &self.token)])
             .json(&serde_json::json!({ "labels": labels }))
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee add labels: {e}")))?;
         Ok(())
     }
 
     async fn get_languages(&self) -> Result<Vec<String>> {
         let files = self.get_diff_files().await?;
-        let langs: Vec<String> = files.iter()
+        let langs: Vec<String> = files
+            .iter()
             .filter_map(|f| f.language.clone())
             .collect::<std::collections::HashSet<_>>()
             .into_iter()
@@ -272,32 +318,35 @@ impl GitProvider for GiteeProvider {
             "/repos/{}/{}/contents/{}",
             self.owner, self.repo, path
         ));
-        let resp = self.client.get(&url)
-            .query(&[
-                ("access_token", &self.token),
-                ("ref", &sha.to_string()),
-            ])
-            .send().await
+        let resp = self
+            .client
+            .get(&url)
+            .query(&[("access_token", &self.token), ("ref", &sha.to_string())])
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee get file content: {e}")))?;
 
         let status = resp.status();
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
             return Err(XReviewError::Api(format!(
-                "Gitee get file content failed ({}): {text}", status
+                "Gitee get file content failed ({}): {text}",
+                status
             )));
         }
 
-        let json: serde_json::Value = resp.json().await
+        let json: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee parse file content: {e}")))?;
 
         // API returns {"content": "base64...", "encoding": "base64"}
-        let content_b64 = json["content"].as_str()
+        let content_b64 = json["content"]
+            .as_str()
             .ok_or_else(|| XReviewError::Api("Missing content field in file response".into()))?;
         let bytes = base64_decode(content_b64)
             .map_err(|e| XReviewError::Api(format!("Base64 decode failed: {e}")))?;
-        String::from_utf8(bytes)
-            .map_err(|e| XReviewError::Api(format!("UTF-8 decode failed: {e}")))
+        String::from_utf8(bytes).map_err(|e| XReviewError::Api(format!("UTF-8 decode failed: {e}")))
     }
 
     async fn post_inline_comment(&self, comment: InlineComment) -> Result<()> {
@@ -340,17 +389,21 @@ impl GitProvider for GiteeProvider {
             "commit_id": sha,
         });
 
-        let resp = self.client.post(&url)
+        let resp = self
+            .client
+            .post(&url)
             .query(&[("access_token", &self.token)])
             .json(&body)
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee post inline comment: {e}")))?;
 
         let status = resp.status();
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
             return Err(XReviewError::Api(format!(
-                "Gitee post inline comment failed ({}): {text}", status
+                "Gitee post inline comment failed ({}): {text}",
+                status
             )));
         }
         Ok(())
@@ -370,11 +423,12 @@ impl GitProvider for GiteeProvider {
             self.owner, self.repo, self.pr_number
         ));
 
-        let review_comments: Vec<serde_json::Value> = comments.into_iter()
+        let review_comments: Vec<serde_json::Value> = comments
+            .into_iter()
             .filter_map(|c| {
-                let pos = c.position.or_else(|| {
-                    compute_diff_position(&diff_files, &c.path, Some(c.line))
-                })?;
+                let pos = c
+                    .position
+                    .or_else(|| compute_diff_position(&diff_files, &c.path, Some(c.line)))?;
                 Some(serde_json::json!({
                     "body": c.body,
                     "path": c.path,
@@ -390,17 +444,21 @@ impl GitProvider for GiteeProvider {
             "comments": review_comments,
         });
 
-        let resp = self.client.post(&url)
+        let resp = self
+            .client
+            .post(&url)
             .query(&[("access_token", &self.token)])
             .json(&payload)
-            .send().await
+            .send()
+            .await
             .map_err(|e| XReviewError::Api(format!("Gitee create review: {e}")))?;
 
         let status = resp.status();
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
             return Err(XReviewError::Api(format!(
-                "Gitee create review failed ({}): {text}", status
+                "Gitee create review failed ({}): {text}",
+                status
             )));
         }
         Ok(())
@@ -413,9 +471,7 @@ impl GitProvider for GiteeProvider {
         suggested_code: &str,
         description: &str,
     ) -> Result<()> {
-        let body = format!(
-            "{description}\n\n```suggestion\n{suggested_code}\n```"
-        );
+        let body = format!("{description}\n\n```suggestion\n{suggested_code}\n```");
         self.post_inline_comment(InlineComment {
             path: path.to_string(),
             line,
@@ -423,7 +479,8 @@ impl GitProvider for GiteeProvider {
             commit_sha: None,
             body,
             side: None,
-        }).await
+        })
+        .await
     }
 }
 

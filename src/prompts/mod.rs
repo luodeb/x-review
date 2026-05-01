@@ -36,10 +36,14 @@ pub fn resolve_projects_dir() -> Option<std::path::PathBuf> {
 /// Directory structure: `{projects_dir}/{owner}--{repo}/pr_review_extra.hbs`
 fn load_external_projects(dir: &Path) -> HashMap<String, String> {
     let mut map = HashMap::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return map };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return map;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_dir() { continue; }
+        if !path.is_dir() {
+            continue;
+        }
         let name = match path.file_name().and_then(|n| n.to_str()) {
             Some(n) => n.to_string(),
             None => continue,
@@ -98,7 +102,11 @@ impl PromptManager {
 
     /// Render a project-specific review extra prompt.
     /// Returns empty string if no project template matches.
-    pub fn render_project_review_extra(&self, repo_full_name: &str, ctx: &PromptContext) -> Result<String> {
+    pub fn render_project_review_extra(
+        &self,
+        repo_full_name: &str,
+        ctx: &PromptContext,
+    ) -> Result<String> {
         let key = repo_full_name.replace('/', "--");
         let template_name = format!("project_{key}_review_extra");
         if self.hb.has_template(&template_name) {

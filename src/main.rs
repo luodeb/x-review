@@ -11,7 +11,11 @@ mod server;
 mod tools;
 
 #[derive(Parser)]
-#[command(name = "x-review", version, about = "AI-powered PR review tool (GitHub, Gitee, Gitea)")]
+#[command(
+    name = "x-review",
+    version,
+    about = "AI-powered PR review tool (GitHub, Gitee, Gitea)"
+)]
 struct Cli {
     /// Path to configuration file
     #[arg(long, default_value = "settings/configuration.toml")]
@@ -102,8 +106,11 @@ async fn main() -> anyhow::Result<()> {
 
     match cli.command {
         // ── CLI direct commands ──
-
-        Some(Commands::Review { pr, max_findings, post }) => {
+        Some(Commands::Review {
+            pr,
+            max_findings,
+            post,
+        }) => {
             let provider = git_provider::create_provider(&pr, &app_config)?;
             let ai = ai_handler::openai_handler::OpenAiHandler::new(&app_config.ai)?;
             let prompts = prompts::PromptManager::new()?;
@@ -114,7 +121,8 @@ async fn main() -> anyhow::Result<()> {
             }
 
             eprintln!("Reviewing PR: {pr} ...");
-            let result = tools::review::run_review(provider.as_ref(), &ai, &config, &prompts).await?;
+            let result =
+                tools::review::run_review(provider.as_ref(), &ai, &config, &prompts).await?;
 
             if post {
                 // Post as inline comments on specific code lines
@@ -125,10 +133,19 @@ async fn main() -> anyhow::Result<()> {
                     eprintln!("Review posted as comment (no inline findings).");
                 } else {
                     // Post overall summary as a PR comment
-                    let score_line = result.markdown.lines().take_while(|l| !l.starts_with("### ")).collect::<Vec<_>>().join("\n");
+                    let score_line = result
+                        .markdown
+                        .lines()
+                        .take_while(|l| !l.starts_with("### "))
+                        .collect::<Vec<_>>()
+                        .join("\n");
                     provider.post_comment(&score_line).await?;
-                    eprintln!("Summary posted. Posting {} inline comments...", result.findings.len());
-                    tools::review::post_review_inline(provider.as_ref(), &result, &diff_files).await?;
+                    eprintln!(
+                        "Summary posted. Posting {} inline comments...",
+                        result.findings.len()
+                    );
+                    tools::review::post_review_inline(provider.as_ref(), &result, &diff_files)
+                        .await?;
                     eprintln!("Review posted.");
                 }
             }
@@ -141,13 +158,15 @@ async fn main() -> anyhow::Result<()> {
             let prompts = prompts::PromptManager::new()?;
 
             eprintln!("Generating description for PR: {pr} ...");
-            let result = tools::describe::run_describe(provider.as_ref(), &ai, &app_config, &prompts).await?;
+            let result =
+                tools::describe::run_describe(provider.as_ref(), &ai, &app_config, &prompts)
+                    .await?;
 
             if apply {
                 // Parse YAML to extract title and body
-                if let Ok(val) = serde_yaml::from_str::<serde_yaml::Value>(
-                    extract_yaml_or_raw(&result)
-                ) {
+                if let Ok(val) =
+                    serde_yaml::from_str::<serde_yaml::Value>(extract_yaml_or_raw(&result))
+                {
                     let desc = &val["pr_description"];
                     let title = desc["title"].as_str();
                     let body = desc.get("summary").and_then(|s| s.as_str()).map(|s| {
@@ -169,7 +188,10 @@ async fn main() -> anyhow::Result<()> {
             println!("{result}");
         }
 
-        Some(Commands::Improve { pr, num_suggestions }) => {
+        Some(Commands::Improve {
+            pr,
+            num_suggestions,
+        }) => {
             let provider = git_provider::create_provider(&pr, &app_config)?;
             let ai = ai_handler::openai_handler::OpenAiHandler::new(&app_config.ai)?;
             let prompts = prompts::PromptManager::new()?;
@@ -180,7 +202,8 @@ async fn main() -> anyhow::Result<()> {
             }
 
             eprintln!("Analyzing PR for improvements: {pr} ...");
-            let result = tools::improve::run_improve(provider.as_ref(), &ai, &config, &prompts).await?;
+            let result =
+                tools::improve::run_improve(provider.as_ref(), &ai, &config, &prompts).await?;
             println!("{result}");
         }
 
@@ -190,13 +213,18 @@ async fn main() -> anyhow::Result<()> {
             let prompts = prompts::PromptManager::new()?;
 
             eprintln!("Asking about PR: {pr} ...");
-            let result = tools::ask::run_ask(provider.as_ref(), &ai, &app_config, &prompts, &question).await?;
+            let result =
+                tools::ask::run_ask(provider.as_ref(), &ai, &app_config, &prompts, &question)
+                    .await?;
             println!("{result}");
         }
 
         // ── MCP server mode ──
-
-        Some(Commands::Serve { transport, host, port }) => {
+        Some(Commands::Serve {
+            transport,
+            host,
+            port,
+        }) => {
             run_mcp_server(app_config, transport, host, port).await?;
         }
 
@@ -243,7 +271,7 @@ async fn run_mcp_server(
         }
         "http" => {
             use rmcp::transport::streamable_http_server::{
-                session::local::LocalSessionManager, StreamableHttpService,
+                StreamableHttpService, session::local::LocalSessionManager,
             };
 
             let addr = format!("{host}:{port}");

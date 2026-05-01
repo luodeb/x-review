@@ -78,12 +78,6 @@ pub struct Comment {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Label {
-    pub name: String,
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InlineComment {
     pub path: String,
     /// Source code line number (for GitHub/Gitea review context)
@@ -99,7 +93,6 @@ pub struct InlineComment {
 #[derive(Debug, Clone)]
 pub struct ParsedPrUrl {
     pub platform: Platform,
-    pub host: String,
     pub owner: String,
     pub repo: String,
     pub pr_number: u64,
@@ -134,13 +127,14 @@ impl ParsedPrUrl {
         let url = url::Url::parse(input)
             .map_err(|e| crate::error::XReviewError::UrlParse(e.to_string()))?;
 
-        let host = url.host_str().ok_or_else(|| {
-            crate::error::XReviewError::UrlParse("Missing host in URL".into())
-        })?;
+        let host = url
+            .host_str()
+            .ok_or_else(|| crate::error::XReviewError::UrlParse("Missing host in URL".into()))?;
 
-        let segments: Vec<&str> = url.path_segments().ok_or_else(|| {
-            crate::error::XReviewError::UrlParse("Invalid URL path".into())
-        })?.collect();
+        let segments: Vec<&str> = url
+            .path_segments()
+            .ok_or_else(|| crate::error::XReviewError::UrlParse("Invalid URL path".into()))?
+            .collect();
 
         if segments.len() < 4 {
             return Err(crate::error::XReviewError::UrlParse(
@@ -165,7 +159,6 @@ impl ParsedPrUrl {
 
         Ok(Self {
             platform,
-            host: host.to_string(),
             owner,
             repo,
             pr_number,

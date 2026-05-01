@@ -1,11 +1,10 @@
 use crate::ai_handler::AiHandler;
 use crate::config::AiConfig;
 use crate::error::{Result, XReviewError};
-use async_openai::config::OpenAIConfig;
 use async_openai::Client;
+use async_openai::config::OpenAIConfig;
 use async_openai::types::{
-    ChatCompletionRequestSystemMessageArgs,
-    ChatCompletionRequestUserMessageArgs,
+    ChatCompletionRequestSystemMessageArgs, ChatCompletionRequestUserMessageArgs,
     CreateChatCompletionRequestArgs,
 };
 use async_trait::async_trait;
@@ -95,9 +94,5 @@ impl AiHandler for OpenAiHandler {
             }
             Err(e) => Err(e),
         }
-    }
-
-    async fn complete_with_model(&self, model: &str, system: &str, user: &str) -> Result<String> {
-        self.do_completion(model, system, user).await
     }
 }

@@ -18,24 +18,6 @@ url = "https://gitea.com"
 
 [pr_reviewer]
 num_max_findings = 10
-require_score_review = false
-require_tests_review = true
-persistent_comment = true
-enable_review_labels_security = true
-enable_review_labels_effort = true
-
-[pr_description]
-publish_labels = false
-generate_ai_title = false
-enable_semantic_files_types = true
-collapsible_file_list = "adaptive"
 
 [pr_code_suggestions]
 num_code_suggestions_per_chunk = 3
-parallel_calls = true
-suggestions_score_threshold = 0
-
-[server]
-transport = "stdio"
-host = "127.0.0.1"
-port = 8000

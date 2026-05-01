@@ -1,9 +1,9 @@
+use super::build_prompt_context;
 use crate::ai_handler::AiHandler;
 use crate::config::AppConfig;
 use crate::error::Result;
 use crate::git_provider::GitProvider;
 use crate::prompts::PromptManager;
-use super::build_prompt_context;
 
 pub async fn run_ask(
     provider: &dyn GitProvider,

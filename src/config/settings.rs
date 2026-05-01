@@ -7,9 +7,7 @@ pub struct AppConfig {
     pub gitee: GiteeConfig,
     pub gitea: GiteaConfig,
     pub pr_reviewer: ReviewConfig,
-    pub pr_description: DescriptionConfig,
     pub pr_code_suggestions: ImproveConfig,
-    pub server: ServerConfig,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -66,60 +64,12 @@ pub struct GiteaConfig {
 pub struct ReviewConfig {
     #[serde(default = "default_num_findings")]
     pub num_max_findings: u32,
-
-    #[serde(default)]
-    pub require_score_review: bool,
-
-    #[serde(default = "default_true")]
-    pub require_tests_review: bool,
-
-    #[serde(default = "default_true")]
-    pub persistent_comment: bool,
-
-    #[serde(default = "default_true")]
-    pub enable_review_labels_security: bool,
-
-    #[serde(default = "default_true")]
-    pub enable_review_labels_effort: bool,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct DescriptionConfig {
-    #[serde(default)]
-    pub publish_labels: bool,
-
-    #[serde(default)]
-    pub generate_ai_title: bool,
-
-    #[serde(default = "default_true")]
-    pub enable_semantic_files_types: bool,
-
-    #[serde(default = "default_collapsible")]
-    pub collapsible_file_list: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ImproveConfig {
     #[serde(default = "default_suggestions_per_chunk")]
     pub num_code_suggestions_per_chunk: u32,
-
-    #[serde(default = "default_true")]
-    pub parallel_calls: bool,
-
-    #[serde(default)]
-    pub suggestions_score_threshold: i32,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct ServerConfig {
-    #[serde(default = "default_transport")]
-    pub transport: String,
-
-    #[serde(default = "default_host")]
-    pub host: String,
-
-    #[serde(default = "default_port")]
-    pub port: u16,
 }
 
 fn default_model() -> String {
@@ -140,23 +90,8 @@ fn default_gitea_url() -> String {
 fn default_num_findings() -> u32 {
     10
 }
-fn default_true() -> bool {
-    true
-}
-fn default_collapsible() -> String {
-    "adaptive".into()
-}
 fn default_suggestions_per_chunk() -> u32 {
     3
-}
-fn default_transport() -> String {
-    "stdio".into()
-}
-fn default_host() -> String {
-    "127.0.0.1".into()
-}
-fn default_port() -> u16 {
-    8000
 }
 
 impl Default for AppConfig {
@@ -181,27 +116,9 @@ impl Default for AppConfig {
             },
             pr_reviewer: ReviewConfig {
                 num_max_findings: default_num_findings(),
-                require_score_review: false,
-                require_tests_review: true,
-                persistent_comment: true,
-                enable_review_labels_security: true,
-                enable_review_labels_effort: true,
-            },
-            pr_description: DescriptionConfig {
-                publish_labels: false,
-                generate_ai_title: false,
-                enable_semantic_files_types: true,
-                collapsible_file_list: default_collapsible(),
             },
             pr_code_suggestions: ImproveConfig {
                 num_code_suggestions_per_chunk: default_suggestions_per_chunk(),
-                parallel_calls: true,
-                suggestions_score_threshold: 0,
-            },
-            server: ServerConfig {
-                transport: default_transport(),
-                host: default_host(),
-                port: default_port(),
             },
         }
     }

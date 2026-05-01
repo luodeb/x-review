@@ -1,26 +1,24 @@
 use std::sync::Arc;
 
 use rmcp::{
-    ErrorData as McpError, ServerHandler,
-    handler::server::router::tool::ToolRouter,
-    handler::server::wrapper::Parameters,
-    model::*,
-    schemars::JsonSchema,
-    serde::Deserialize,
-    tool, tool_handler, tool_router,
+    ErrorData as McpError, ServerHandler, handler::server::router::tool::ToolRouter,
+    handler::server::wrapper::Parameters, model::*, schemars::JsonSchema, serde::Deserialize, tool,
+    tool_handler, tool_router,
 };
 
-use crate::ai_handler::openai_handler::OpenAiHandler;
 use crate::ai_handler::AiHandler;
+use crate::ai_handler::openai_handler::OpenAiHandler;
 use crate::config::AppConfig;
-use crate::git_provider::{create_provider, InlineComment, ReviewEvent};
+use crate::git_provider::{InlineComment, ReviewEvent, create_provider};
 use crate::prompts::PromptManager;
 
 // ─── Tool parameter types ───────────────────────────────────────────
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PrUrlParams {
-    #[schemars(description = "The full URL of the pull request (e.g. https://github.com/owner/repo/pull/123)")]
+    #[schemars(
+        description = "The full URL of the pull request (e.g. https://github.com/owner/repo/pull/123)"
+    )]
     pub url: String,
 }
 
@@ -75,7 +73,9 @@ pub struct CreateReviewParams {
     pub url: String,
     #[schemars(description = "Overall review summary")]
     pub body: String,
-    #[schemars(description = "Review event: APPROVE, REQUEST_CHANGES, or COMMENT (default: COMMENT)")]
+    #[schemars(
+        description = "Review event: APPROVE, REQUEST_CHANGES, or COMMENT (default: COMMENT)"
+    )]
     pub event: Option<String>,
     #[schemars(description = "List of inline comments to include in the review")]
     pub comments: Vec<ReviewCommentItem>,
@@ -132,6 +132,7 @@ pub struct XReviewServer {
     config: Arc<AppConfig>,
     ai: Arc<dyn AiHandler>,
     prompts: Arc<PromptManager>,
+    #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
 }
 
@@ -159,10 +160,11 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let pr = provider.get_pr().await
+        let pr = provider
+            .get_pr()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        serde_json::to_string_pretty(&pr)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))
+        serde_json::to_string_pretty(&pr).map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
     #[tool(description = "获取 Pull Request 的完整 diff/patch")]
@@ -172,7 +174,9 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.get_pr_diff().await
+        provider
+            .get_pr_diff()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
@@ -183,7 +187,9 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let files = provider.get_diff_files().await
+        let files = provider
+            .get_diff_files()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         serde_json::to_string_pretty(&files)
             .map_err(|e| McpError::internal_error(e.to_string(), None))
@@ -196,7 +202,9 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let comments = provider.get_comments().await
+        let comments = provider
+            .get_comments()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         serde_json::to_string_pretty(&comments)
             .map_err(|e| McpError::internal_error(e.to_string(), None))
@@ -209,15 +217,23 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.post_comment(&body).await
+        provider
+            .post_comment(&body)
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("评论发布成功".into())
     }
 
-    #[tool(description = "从本地文件系统读取文件内容。在审查 PR 时，优先使用此工具读取变更文件和相关上下文文件的完整代码，而非依赖 diff 片段。支持指定行号范围。")]
+    #[tool(
+        description = "从本地文件系统读取文件内容。在审查 PR 时，优先使用此工具读取变更文件和相关上下文文件的完整代码，而非依赖 diff 片段。支持指定行号范围。"
+    )]
     async fn readfile(
         &self,
-        Parameters(ReadFileParams { path, offset, limit }): Parameters<ReadFileParams>,
+        Parameters(ReadFileParams {
+            path,
+            offset,
+            limit,
+        }): Parameters<ReadFileParams>,
     ) -> Result<String, McpError> {
         let path = if path.starts_with('/') {
             std::path::PathBuf::from(path)
@@ -234,21 +250,22 @@ impl XReviewServer {
             ));
         }
 
-        let content = tokio::fs::read_to_string(&path).await
+        let content = tokio::fs::read_to_string(&path)
+            .await
             .map_err(|e| McpError::internal_error(format!("读取文件失败: {e}"), None))?;
 
         let lines: Vec<&str> = content.lines().collect();
         let total_lines = lines.len();
 
-        let start = offset
-            .map(|o| (o as usize).saturating_sub(1))
-            .unwrap_or(0);
+        let start = offset.map(|o| (o as usize).saturating_sub(1)).unwrap_or(0);
         let end = limit
             .map(|l| (start + l as usize).min(total_lines))
             .unwrap_or(total_lines);
 
         if start >= total_lines {
-            return Ok(format!("文件共 {total_lines} 行，起始行 {offset:?} 超出范围"));
+            return Ok(format!(
+                "文件共 {total_lines} 行，起始行 {offset:?} 超出范围"
+            ));
         }
 
         let selected: Vec<String> = lines[start..end]
@@ -258,7 +275,13 @@ impl XReviewServer {
             .collect();
 
         let header = if offset.is_some() || limit.is_some() {
-            format!("文件: {} (第 {}-{} 行，共 {} 行)\n", path.display(), start + 1, end, total_lines)
+            format!(
+                "文件: {} (第 {}-{} 行，共 {} 行)\n",
+                path.display(),
+                start + 1,
+                end,
+                total_lines
+            )
         } else {
             format!("文件: {} (共 {} 行)\n", path.display(), total_lines)
         };
@@ -269,18 +292,25 @@ impl XReviewServer {
     #[tool(description = "在文件指定行发表行内审查评论")]
     async fn post_inline_comment(
         &self,
-        Parameters(PostInlineCommentParams { url, file, line, body }): Parameters<PostInlineCommentParams>,
+        Parameters(PostInlineCommentParams {
+            url,
+            file,
+            line,
+            body,
+        }): Parameters<PostInlineCommentParams>,
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.post_inline_comment(InlineComment {
-            path: file,
-            line,
-            position: None,
-            commit_sha: None,
-            body,
-            side: None,
-        }).await
+        provider
+            .post_inline_comment(InlineComment {
+                path: file,
+                line,
+                position: None,
+                commit_sha: None,
+                body,
+                side: None,
+            })
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("行内评论发布成功".into())
     }
@@ -288,11 +318,15 @@ impl XReviewServer {
     #[tool(description = "更新 Pull Request 的标题和/或描述")]
     async fn update_pr_description(
         &self,
-        Parameters(UpdateDescriptionParams { url, title, body }): Parameters<UpdateDescriptionParams>,
+        Parameters(UpdateDescriptionParams { url, title, body }): Parameters<
+            UpdateDescriptionParams,
+        >,
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.update_description(title.as_deref(), body.as_deref()).await
+        provider
+            .update_description(title.as_deref(), body.as_deref())
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("PR 描述更新成功".into())
     }
@@ -304,7 +338,9 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.add_labels(&labels).await
+        provider
+            .add_labels(&labels)
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("标签添加成功".into())
     }
@@ -316,7 +352,9 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let langs = provider.get_languages().await
+        let langs = provider
+            .get_languages()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok(langs.join(", "))
     }
@@ -328,28 +366,49 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let pr = provider.get_pr().await
+        let pr = provider
+            .get_pr()
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.get_file_content(&file_path, &pr.head_sha).await
+        provider
+            .get_file_content(&file_path, &pr.head_sha)
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
-    #[tool(description = "在指定行发布代码建议。PR 作者可以直接接受建议并提交更改。在审查中建议具体代码修复时优先使用此工具。")]
+    #[tool(
+        description = "在指定行发布代码建议。PR 作者可以直接接受建议并提交更改。在审查中建议具体代码修复时优先使用此工具。"
+    )]
     async fn post_code_suggestion(
         &self,
-        Parameters(PostCodeSuggestionParams { url, file, line, suggested_code, description }): Parameters<PostCodeSuggestionParams>,
+        Parameters(PostCodeSuggestionParams {
+            url,
+            file,
+            line,
+            suggested_code,
+            description,
+        }): Parameters<PostCodeSuggestionParams>,
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        provider.post_code_suggestion(&file, line, &suggested_code, &description).await
+        provider
+            .post_code_suggestion(&file, line, &suggested_code, &description)
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("代码建议发布成功，PR 作者可以直接接受并应用此更改。".into())
     }
 
-    #[tool(description = "创建批量审查，一次性提交多个行内评论。当你有多个审查发现需要发布时，优先使用此工具而非逐个调用 post_inline_comment。")]
+    #[tool(
+        description = "创建批量审查，一次性提交多个行内评论。当你有多个审查发现需要发布时，优先使用此工具而非逐个调用 post_inline_comment。"
+    )]
     async fn create_review(
         &self,
-        Parameters(CreateReviewParams { url, body, event, comments }): Parameters<CreateReviewParams>,
+        Parameters(CreateReviewParams {
+            url,
+            body,
+            event,
+            comments,
+        }): Parameters<CreateReviewParams>,
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
@@ -358,15 +417,20 @@ impl XReviewServer {
             Some("REQUEST_CHANGES") => ReviewEvent::RequestChanges,
             _ => ReviewEvent::Comment,
         };
-        let inline_comments: Vec<InlineComment> = comments.into_iter().map(|c| InlineComment {
-            path: c.file,
-            line: c.line,
-            position: None,
-            commit_sha: None,
-            body: c.body,
-            side: None,
-        }).collect();
-        provider.create_review_with_comments(&body, review_event, inline_comments).await
+        let inline_comments: Vec<InlineComment> = comments
+            .into_iter()
+            .map(|c| InlineComment {
+                path: c.file,
+                line: c.line,
+                position: None,
+                commit_sha: None,
+                body: c.body,
+                side: None,
+            })
+            .collect();
+        provider
+            .create_review_with_comments(&body, review_event, inline_comments)
+            .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         Ok("批量审查创建成功，已附带行内评论。".into())
     }
@@ -384,10 +448,15 @@ impl XReviewServer {
         if let Some(n) = max_findings {
             config.pr_reviewer.num_max_findings = n;
         }
-        crate::tools::review::run_review(provider.as_ref(), self.ai.as_ref(), &config, &self.prompts)
-            .await
-            .map(|r| r.markdown)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))
+        crate::tools::review::run_review(
+            provider.as_ref(),
+            self.ai.as_ref(),
+            &config,
+            &self.prompts,
+        )
+        .await
+        .map(|r| r.markdown)
+        .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
     #[tool(description = "AI 驱动的 PR 描述生成器：生成标题、摘要和变更列表")]
@@ -397,15 +466,23 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        crate::tools::describe::run_describe(provider.as_ref(), self.ai.as_ref(), &self.config, &self.prompts)
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))
+        crate::tools::describe::run_describe(
+            provider.as_ref(),
+            self.ai.as_ref(),
+            &self.config,
+            &self.prompts,
+        )
+        .await
+        .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
     #[tool(description = "AI 驱动的代码改进建议，包含修改前后的代码对比")]
     async fn improve_code(
         &self,
-        Parameters(ImproveParams { url, num_suggestions }): Parameters<ImproveParams>,
+        Parameters(ImproveParams {
+            url,
+            num_suggestions,
+        }): Parameters<ImproveParams>,
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
@@ -413,9 +490,14 @@ impl XReviewServer {
         if let Some(n) = num_suggestions {
             config.pr_code_suggestions.num_code_suggestions_per_chunk = n;
         }
-        crate::tools::improve::run_improve(provider.as_ref(), self.ai.as_ref(), &config, &self.prompts)
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))
+        crate::tools::improve::run_improve(
+            provider.as_ref(),
+            self.ai.as_ref(),
+            &config,
+            &self.prompts,
+        )
+        .await
+        .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 
     #[tool(description = "关于 Pull Request 代码的提问，获取 AI 驱动的回答")]
@@ -425,9 +507,15 @@ impl XReviewServer {
     ) -> Result<String, McpError> {
         let provider = create_provider(&url, &self.config)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        crate::tools::ask::run_ask(provider.as_ref(), self.ai.as_ref(), &self.config, &self.prompts, &question)
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))
+        crate::tools::ask::run_ask(
+            provider.as_ref(),
+            self.ai.as_ref(),
+            &self.config,
+            &self.prompts,
+            &question,
+        )
+        .await
+        .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
 }
 
@@ -437,9 +525,7 @@ impl XReviewServer {
 impl ServerHandler for XReviewServer {
     fn get_info(&self) -> ServerInfo {
         let mut info = ServerInfo::default();
-        info.capabilities = ServerCapabilities::builder()
-            .enable_tools()
-            .build();
+        info.capabilities = ServerCapabilities::builder().enable_tools().build();
         info.instructions = Some(
             "X-Review：AI 驱动的 PR 代码审查 MCP 服务器。支持 GitHub、Gitee 和 Gitea。\n\
              使用底层工具（fetch_pr、fetch_pr_diff）读取 PR 数据，\n\

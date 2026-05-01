@@ -17,9 +17,6 @@ pub enum XReviewError {
     #[error("API error: {0}")]
     Api(String),
 
-    #[error("Token limit exceeded: required {required}, max {max}")]
-    TokenLimit { required: usize, max: usize },
-
     #[error("Template error: {0}")]
     Template(String),
 }

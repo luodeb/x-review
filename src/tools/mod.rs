@@ -48,16 +48,26 @@ pub async fn build_prompt_context_with_cache(
     let diff_files = provider.get_diff_files().await?;
 
     // Build changed file list with stats
-    let changed_file_list: Vec<ChangedFileEntry> = diff_files.iter().map(|f| ChangedFileEntry {
-        path: f.path.clone(),
-        status: format!("{:?}", f.status),
-        additions: f.additions,
-        deletions: f.deletions,
-    }).collect();
+    let changed_file_list: Vec<ChangedFileEntry> = diff_files
+        .iter()
+        .map(|f| ChangedFileEntry {
+            path: f.path.clone(),
+            status: format!("{:?}", f.status),
+            additions: f.additions,
+            deletions: f.deletions,
+        })
+        .collect();
 
     // Try to use git cache
     let cache = GitCache::new()?;
-    let cache_path = match cache.prepare(&pr, provider.platform(), &token_for_platform(config, provider.platform())).await {
+    let cache_path = match cache
+        .prepare(
+            &pr,
+            provider.platform(),
+            &token_for_platform(config, provider.platform()),
+        )
+        .await
+    {
         Ok(repo_dir) => {
             eprintln!("  缓存就绪: {}", repo_dir.display());
             repo_dir.to_string_lossy().to_string()
@@ -142,19 +152,21 @@ fn resolve_linux_source_from_env(project_key: &str) -> std::result::Result<Strin
     let content = std::fs::read_to_string(&env_file).map_err(|_| ())?;
     for line in content.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') { continue; }
-        if let Some((key, value)) = line.split_once('=') {
-            if key.trim() == "LINUX_SOURCE_PATH" {
-                let path = value.trim().trim_matches('"');
-                let abs = if path.starts_with('/') {
-                    path.to_string()
-                } else {
-                    std::env::current_dir()
-                        .map(|d| d.join(path).to_string_lossy().to_string())
-                        .unwrap_or(path.to_string())
-                };
-                return Ok(abs);
-            }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=')
+            && key.trim() == "LINUX_SOURCE_PATH"
+        {
+            let path = value.trim().trim_matches('"');
+            let abs = if path.starts_with('/') {
+                path.to_string()
+            } else {
+                std::env::current_dir()
+                    .map(|d| d.join(path).to_string_lossy().to_string())
+                    .unwrap_or(path.to_string())
+            };
+            return Ok(abs);
         }
     }
     Err(())

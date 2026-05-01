@@ -11,8 +11,16 @@ use async_trait::async_trait;
 
 /// Compute the diff position (1-indexed) for a given file + source line.
 /// Walks through diff hunks to find the position in the unified diff.
-pub fn compute_diff_position(diff_files: &[FileDiff], file_path: &str, line: Option<u64>) -> Option<u64> {
-    let diff = diff_files.iter().find(|f| f.path == file_path)?.patch.as_ref()?;
+pub fn compute_diff_position(
+    diff_files: &[FileDiff],
+    file_path: &str,
+    line: Option<u64>,
+) -> Option<u64> {
+    let diff = diff_files
+        .iter()
+        .find(|f| f.path == file_path)?
+        .patch
+        .as_ref()?;
     let target_line = line?;
 
     let mut current_new_line: u64 = 0;
@@ -22,30 +30,22 @@ pub fn compute_diff_position(diff_files: &[FileDiff], file_path: &str, line: Opt
         position += 1;
 
         if let Some(rest) = diff_line.strip_prefix("@@ ") {
-            if let Some(plus_part) = rest.split('+').nth(1) {
-                if let Some(start_line) = plus_part.split(',').next() {
-                    if let Ok(n) = start_line.parse::<u64>() {
-                        current_new_line = n.saturating_sub(1);
-                    }
-                }
+            if let Some(plus_part) = rest.split('+').nth(1)
+                && let Some(start_line) = plus_part.split(',').next()
+                && let Ok(n) = start_line.parse::<u64>()
+            {
+                current_new_line = n.saturating_sub(1);
             }
             continue;
         }
 
-        if diff_line.starts_with('+') {
+        if diff_line.starts_with('+') || diff_line.starts_with(' ') {
             current_new_line += 1;
             if current_new_line == target_line {
                 return Some(position);
             }
-        } else if diff_line.starts_with(' ') {
-            current_new_line += 1;
-            if current_new_line == target_line {
-                return Some(position);
-            }
-        } else if diff_line.starts_with('-') {
-            if current_new_line + 1 == target_line {
-                return Some(position);
-            }
+        } else if diff_line.starts_with('-') && current_new_line + 1 == target_line {
+            return Some(position);
         }
     }
 
@@ -63,8 +63,6 @@ pub trait GitProvider: Send + Sync {
     async fn get_pr_diff(&self) -> Result<String>;
 
     async fn get_comments(&self) -> Result<Vec<Comment>>;
-
-    async fn get_labels(&self) -> Result<Vec<Label>>;
 
     async fn post_comment(&self, body: &str) -> Result<()>;
 
@@ -97,9 +95,7 @@ pub trait GitProvider: Send + Sync {
         suggested_code: &str,
         description: &str,
     ) -> Result<()> {
-        let body = format!(
-            "{description}\n\n```suggestion\n{suggested_code}\n```"
-        );
+        let body = format!("{description}\n\n```suggestion\n{suggested_code}\n```");
         self.post_inline_comment(InlineComment {
             path: path.to_string(),
             line,
@@ -107,14 +103,12 @@ pub trait GitProvider: Send + Sync {
             commit_sha: None,
             body,
             side: None,
-        }).await
+        })
+        .await
     }
 }
 
-pub fn create_provider(
-    pr_url: &str,
-    config: &AppConfig,
-) -> Result<Box<dyn GitProvider>> {
+pub fn create_provider(pr_url: &str, config: &AppConfig) -> Result<Box<dyn GitProvider>> {
     let parsed = ParsedPrUrl::parse(pr_url)?;
 
     let provider: Box<dyn GitProvider> = match parsed.platform {

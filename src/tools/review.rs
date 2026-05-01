@@ -92,7 +92,33 @@ fn build_readfile_tool() -> ToolDef {
             };
 
             if !path.exists() {
-                return format!("Error: file not found: {}", path.display());
+                return format!("Error: path not found: {}", path.display());
+            }
+
+            if path.is_dir() {
+                let mut entries: Vec<_> = match std::fs::read_dir(&path) {
+                    Ok(rd) => rd.filter_map(|e| e.ok()).collect(),
+                    Err(e) => return format!("Error reading directory: {e}"),
+                };
+                entries.sort_by_key(|e| e.file_name());
+                let items: Vec<String> = entries
+                    .iter()
+                    .map(|e| {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        let suffix = if e.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
+                            "/"
+                        } else {
+                            ""
+                        };
+                        format!("{name}{suffix}")
+                    })
+                    .collect();
+                return format!(
+                    "Directory: {} ({} items)\n{}",
+                    path.display(),
+                    items.len(),
+                    items.join("\n")
+                );
             }
 
             let content = match std::fs::read_to_string(&path) {

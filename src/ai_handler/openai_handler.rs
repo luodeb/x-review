@@ -117,10 +117,21 @@ impl OpenAiHandler {
             Some(&tools_json)
         };
 
-        let max_rounds = 30;
+        let max_rounds = 100;
         for round in 0..max_rounds {
+            // On the last round, tell the AI to stop using tools and summarize
+            let current_tools = if round == max_rounds - 1 {
+                messages.push(json!({
+                    "role": "user",
+                    "content": "你已经达到了最大工具调用轮次上限，不需要再查找更多信息了。请直接根据目前已有的信息，总结你的 review 结论。"
+                }));
+                None
+            } else {
+                tools_ref
+            };
+
             let response = self
-                .do_completion_raw(model, messages.clone(), tools_ref)
+                .do_completion_raw(model, messages.clone(), current_tools)
                 .await?;
 
             let choice = response["choices"][0].as_object().ok_or_else(|| {

@@ -245,8 +245,43 @@ impl XReviewServer {
 
         if !path.exists() {
             return Err(McpError::internal_error(
-                format!("文件不存在: {}", path.display()),
+                format!("路径不存在: {}", path.display()),
                 None,
+            ));
+        }
+
+        if path.is_dir() {
+            let mut dir = tokio::fs::read_dir(&path)
+                .await
+                .map_err(|e| McpError::internal_error(format!("读取目录失败: {e}"), None))?;
+
+            let mut entries = Vec::new();
+            while let Some(entry) = dir
+                .next_entry()
+                .await
+                .map_err(|e| McpError::internal_error(format!("遍历目录失败: {e}"), None))?
+            {
+                entries.push(entry);
+            }
+
+            entries.sort_by_key(|e| e.file_name());
+
+            let mut items = Vec::with_capacity(entries.len());
+            for e in &entries {
+                let name = e.file_name().to_string_lossy().to_string();
+                let suffix = if e.file_type().await.map(|ft| ft.is_dir()).unwrap_or(false) {
+                    "/"
+                } else {
+                    ""
+                };
+                items.push(format!("{name}{suffix}"));
+            }
+
+            return Ok(format!(
+                "目录: {} (共 {} 项)\n{}",
+                path.display(),
+                items.len(),
+                items.join("\n")
             ));
         }
 

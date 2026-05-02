@@ -45,9 +45,7 @@ impl PromptManager {
             for extra in &scanned {
                 let template_name = format!("extra_{}_review_extra", extra.name);
                 hb.register_template_string(&template_name, &extra.template)
-                    .map_err(|e| {
-                        XReviewError::Template(format!("extra {}: {e}", extra.name))
-                    })?;
+                    .map_err(|e| XReviewError::Template(format!("extra {}: {e}", extra.name)))?;
             }
         }
 

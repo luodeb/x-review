@@ -148,8 +148,8 @@ pub fn annotate_diff_lines(diff: &str) -> String {
             result.push('\n');
         } else if line.starts_with('+') || line.starts_with(' ') {
             new_line += 1;
-            result.push_str("L");
-            let _ = write!(result, "{new_line} {line}\n");
+            result.push('L');
+            let _ = writeln!(result, "{new_line} {line}");
         } else {
             result.push_str(line);
             result.push('\n');

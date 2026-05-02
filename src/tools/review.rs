@@ -33,15 +33,16 @@ pub async fn run_review(
     ctx.diff = git_provider::annotate_diff_lines(&ctx.diff);
 
     // Render matched extras' review prompts
-    ctx.project_review_extra =
-        prompts.render_extras_review_extra(&matched_extras, &ctx)?;
+    ctx.project_review_extra = prompts.render_extras_review_extra(&matched_extras, &ctx)?;
 
     let (system, user) = prompts.review_prompts(&ctx)?;
 
     // Build readfile tool for local file access
     let readfile_tool = build_readfile_tool();
 
-    let response = ai.complete_with_tools(&system, &user, vec![readfile_tool]).await?;
+    let response = ai
+        .complete_with_tools(&system, &user, vec![readfile_tool])
+        .await?;
 
     let yaml_str = extract_yaml(&response);
     let findings = parse_findings(yaml_str);

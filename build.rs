@@ -20,10 +20,10 @@ fn main() {
             let name = path.file_name().unwrap().to_str().unwrap().to_string();
             let mut files = Vec::new();
             for f in fs::read_dir(&path).unwrap().flatten() {
-                if f.path().is_file() {
-                    if let Some(fname) = f.path().file_name().and_then(|n| n.to_str()) {
-                        files.push(fname.to_string());
-                    }
+                if f.path().is_file()
+                    && let Some(fname) = f.path().file_name().and_then(|n| n.to_str())
+                {
+                    files.push(fname.to_string());
                 }
             }
             files.sort();

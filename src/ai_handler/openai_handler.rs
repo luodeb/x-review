@@ -134,9 +134,9 @@ impl OpenAiHandler {
                 .do_completion_raw(model, messages.clone(), current_tools)
                 .await?;
 
-            let choice = response["choices"][0].as_object().ok_or_else(|| {
-                XReviewError::AiHandler("No choices in response".into())
-            })?;
+            let choice = response["choices"][0]
+                .as_object()
+                .ok_or_else(|| XReviewError::AiHandler("No choices in response".into()))?;
             let msg = &choice["message"];
 
             // Check for tool calls
@@ -151,10 +151,7 @@ impl OpenAiHandler {
                 }
             };
 
-            eprintln!(
-                "  Round {round}: AI called {} tool(s)",
-                tool_calls.len()
-            );
+            eprintln!("  Round {round}: AI called {} tool(s)", tool_calls.len());
 
             // Append the full assistant message (preserving reasoning_content for DeepSeek)
             messages.push(msg.clone());

@@ -81,7 +81,8 @@ pub async fn build_prompt_context_with_cache(
     };
 
     // Scan and match extras using flash model
-    let (matched_names, all_extras) = scan_and_match_extras(&pr, &languages, &changed_file_list, config).await;
+    let (matched_names, all_extras) =
+        scan_and_match_extras(&pr, &languages, &changed_file_list, config).await;
 
     // Resolve linux source path from matched extras
     let linux_source_path = resolve_linux_source(&matched_names, &all_extras, &cache).await;
@@ -134,7 +135,10 @@ async fn scan_and_match_extras(
         .iter()
         .map(|f| {
             if f.additions > 0 || f.deletions > 0 {
-                format!("{} ({}, +{}/-{})", f.path, f.status, f.additions, f.deletions)
+                format!(
+                    "{} ({}, +{}/-{})",
+                    f.path, f.status, f.additions, f.deletions
+                )
             } else {
                 format!("{} ({})", f.path, f.status)
             }
@@ -161,9 +165,11 @@ async fn resolve_linux_source(
     cache: &GitCache,
 ) -> String {
     // Find the first matched extra that has LINUX_SOURCE_PATH
-    let extra = matched_names
-        .iter()
-        .find_map(|name| all_extras.iter().find(|e| e.name == *name && e.env_vars.contains_key("LINUX_SOURCE_PATH")));
+    let extra = matched_names.iter().find_map(|name| {
+        all_extras
+            .iter()
+            .find(|e| e.name == *name && e.env_vars.contains_key("LINUX_SOURCE_PATH"))
+    });
 
     let Some(extra) = extra else {
         return String::new();

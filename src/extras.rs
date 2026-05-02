@@ -1,5 +1,5 @@
-use crate::ai_handler::openai_handler::OpenAiHandler;
 use crate::ai_handler::AiHandler;
+use crate::ai_handler::openai_handler::OpenAiHandler;
 use crate::config::AppConfig;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ pub struct Extra {
     pub description: String,
     pub template: String,
     pub env_vars: HashMap<String, String>,
-    pub dir_path: PathBuf,
+    pub _dir_path: PathBuf,
 }
 
 /// Resolve the extras directory:
@@ -71,7 +71,7 @@ pub fn scan_extras(dir: &Path) -> Vec<Extra> {
             description,
             template,
             env_vars,
-            dir_path: path,
+            _dir_path: path,
         });
     }
     extras
@@ -117,11 +117,7 @@ pub async fn match_extras(
     }
 
     // Resolve flash model config with fallback to main AI config
-    let model = config
-        .flash_ai
-        .model
-        .as_deref()
-        .unwrap_or(&config.ai.model);
+    let model = config.flash_ai.model.as_deref().unwrap_or(&config.ai.model);
     let api_key = config
         .flash_ai
         .api_key
@@ -166,7 +162,13 @@ pub async fn match_extras(
     // Build the matching prompt
     let extras_descriptions: Vec<String> = extras
         .iter()
-        .map(|e| format!("- \"{}\": {}", e.name, e.description.lines().take(5).collect::<Vec<_>>().join(" ")))
+        .map(|e| {
+            format!(
+                "- \"{}\": {}",
+                e.name,
+                e.description.lines().take(5).collect::<Vec<_>>().join(" ")
+            )
+        })
         .collect();
 
     let files_summary = metadata
@@ -200,6 +202,7 @@ pub async fn match_extras(
 
     eprintln!("  使用 flash 模型 ({model}) 匹配 extras...");
 
+    #[allow(clippy::needless_borrow)]
     match handler.complete(&system, &user).await {
         Ok(response) => {
             let matched = parse_extra_names(&response);
@@ -228,12 +231,12 @@ fn parse_extra_names(response: &str) -> Vec<String> {
     }
 
     // Try to extract [... ] from the response
-    if let Some(start) = text.find('[') {
-        if let Some(end) = text[start..].rfind(']') {
-            let json_str = &text[start..=start + end];
-            if let Ok(arr) = serde_json::from_str::<Vec<String>>(json_str) {
-                return arr;
-            }
+    if let Some(start) = text.find('[')
+        && let Some(end) = text[start..].rfind(']')
+    {
+        let json_str = &text[start..=start + end];
+        if let Ok(arr) = serde_json::from_str::<Vec<String>>(json_str) {
+            return arr;
         }
     }
 

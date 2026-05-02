@@ -26,14 +26,15 @@ pub async fn run_review(
     config: &AppConfig,
     prompts: &PromptManager,
 ) -> Result<ReviewResult> {
-    let (mut ctx, pr) = super::build_prompt_context_with_cache(provider, config).await?;
+    let (mut ctx, _pr, matched_extras, _all_extras) =
+        super::build_prompt_context_with_cache(provider, config).await?;
 
     // Annotate diff with line numbers so the AI reports accurate line references
     ctx.diff = git_provider::annotate_diff_lines(&ctx.diff);
 
-    // Render project-specific review extra prompt based on repo full name
+    // Render matched extras' review prompts
     ctx.project_review_extra =
-        prompts.render_project_review_extra(&pr.base_repo_full_name, &ctx)?;
+        prompts.render_extras_review_extra(&matched_extras, &ctx)?;
 
     let (system, user) = prompts.review_prompts(&ctx)?;
 

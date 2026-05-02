@@ -5,6 +5,11 @@ temperature = 0.2
 max_tokens = 1000000
 # base_url and api_key should be set via .env
 
+[flash_ai]
+# Optional: flash model for extras matching. Falls back to [ai] settings.
+# model = "gpt-4o-mini"
+# base_url and api_key should be set via .env
+
 [github]
 # token should be set via .env
 

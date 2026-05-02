@@ -11,7 +11,16 @@ pub struct GitCache {
 impl GitCache {
     pub fn new() -> Result<Self> {
         let cache_dir = match std::env::var("X_REVIEW_CACHE_DIR") {
-            Ok(dir) => PathBuf::from(dir),
+            Ok(dir) => {
+                let path = PathBuf::from(&dir);
+                if path.is_relative() {
+                    std::env::current_dir()
+                        .map_err(|e| XReviewError::Api(format!("获取当前目录失败: {e}")))?
+                        .join(dir)
+                } else {
+                    path
+                }
+            }
             Err(_) => std::env::current_dir()
                 .map_err(|e| XReviewError::Api(format!("获取当前目录失败: {e}")))?
                 .join(".x-review-cache"),

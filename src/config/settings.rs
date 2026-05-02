@@ -3,6 +3,8 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize, Clone)]
 pub struct AppConfig {
     pub ai: AiConfig,
+    #[serde(default)]
+    pub flash_ai: FlashAiConfig,
     pub github: GitHubConfig,
     pub gitee: GiteeConfig,
     pub gitea: GiteaConfig,
@@ -48,6 +50,18 @@ pub struct GiteeConfig {
     /// Loaded from X_REVIEW_GITEE_TOKEN env var
     #[serde(default)]
     pub token: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct FlashAiConfig {
+    #[serde(default)]
+    pub model: Option<String>,
+
+    #[serde(default)]
+    pub base_url: Option<String>,
+
+    #[serde(default)]
+    pub api_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -102,6 +116,11 @@ impl Default for AppConfig {
                 fallback_models: vec![],
                 temperature: default_temperature(),
                 max_tokens: default_max_tokens(),
+                base_url: None,
+                api_key: None,
+            },
+            flash_ai: FlashAiConfig {
+                model: None,
                 base_url: None,
                 api_key: None,
             },

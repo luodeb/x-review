@@ -4,6 +4,7 @@ use std::path::PathBuf;
 mod ai_handler;
 mod config;
 mod error;
+mod extras;
 mod git_cache;
 mod git_provider;
 mod prompts;
@@ -74,6 +75,9 @@ enum Commands {
         #[arg(long)]
         question: String,
     },
+
+    /// Initialize review-extras with default templates
+    Init,
 
     /// Start as MCP server
     Serve {
@@ -219,6 +223,10 @@ async fn main() -> anyhow::Result<()> {
             println!("{result}");
         }
 
+        Some(Commands::Init) => {
+            init_extras()?;
+        }
+
         // ── MCP server mode ──
         Some(Commands::Serve {
             transport,
@@ -231,6 +239,7 @@ async fn main() -> anyhow::Result<()> {
         None => {
             anyhow::bail!(
                 "No command specified. Use:\n  \
+                 x-review init                 # Initialize review-extras\n  \
                  x-review review --pr <URL>   # Review a PR\n  \
                  x-review describe --pr <URL> # Generate description\n  \
                  x-review improve --pr <URL>  # Suggest improvements\n  \
@@ -297,5 +306,28 @@ async fn run_mcp_server(
         }
     }
 
+    Ok(())
+}
+
+include!(concat!(env!("OUT_DIR"), "/default_extras.rs"));
+
+fn init_extras() -> anyhow::Result<()> {
+    let cwd = std::env::current_dir()?;
+    let extras_dir = cwd.join("review-extras");
+
+    for extra in DEFAULT_EXTRAS.iter() {
+        let target = extras_dir.join(extra.name);
+        if target.is_dir() {
+            println!("review-extras/{} already exists, skipping.", extra.name);
+            continue;
+        }
+        std::fs::create_dir_all(&target)?;
+        for (filename, content) in extra.files {
+            std::fs::write(target.join(filename), content)?;
+        }
+        println!("Created review-extras/{}/", extra.name);
+    }
+
+    println!("Done. Run `x-review review --pr <URL>` to start.");
     Ok(())
 }

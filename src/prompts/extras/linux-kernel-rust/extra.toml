@@ -1,0 +1,8 @@
+description = """
+关键词：Rust, kernel, syscall, linux, asterinas, KResult, UserPtr, OS, 操作系统, 内核
+适用场景：修改 Rust 编写的内核或操作系统项目代码，特别是 syscall 实现、POSIX 语义、OS 层抽象、驱动程序
+匹配条件：diff 涉及 .rs 文件，包含 syscall_*、KError、KResult、UserPtr、unsafe、MMIO 等内核/OS 相关模式，或项目本身是内核/OS 项目
+"""
+
+[env]
+LINUX_SOURCE_PATH = ".x-review-cache/linux-7.0"

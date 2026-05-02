@@ -5,6 +5,7 @@ pub mod review;
 
 use crate::config::AppConfig;
 use crate::error::Result;
+use crate::extras::{self, Extra, PrMetadata};
 use crate::git_cache::GitCache;
 use crate::git_provider::{GitProvider, Platform, PullRequest};
 use crate::prompts::{ChangedFileEntry, PromptContext};
@@ -33,7 +34,7 @@ pub async fn build_prompt_context(
         changed_file_list: vec![],
         linux_source_path: String::new(),
         project_review_extra: String::new(),
-        profiles_dir: String::new(),
+        extras_dir: String::new(),
     })
 }
 
@@ -42,7 +43,7 @@ pub async fn build_prompt_context(
 pub async fn build_prompt_context_with_cache(
     provider: &dyn GitProvider,
     config: &AppConfig,
-) -> Result<(PromptContext, PullRequest)> {
+) -> Result<(PromptContext, PullRequest, Vec<String>, Vec<Extra>)> {
     let pr = provider.get_pr().await?;
     let diff = provider.get_pr_diff().await?;
     let languages = provider.get_languages().await.unwrap_or_default();
@@ -79,35 +80,13 @@ pub async fn build_prompt_context_with_cache(
         }
     };
 
-    // Check if this project has a project-specific prompt that needs Linux source.
-    let project_key = pr.base_repo_full_name.replace('/', "--");
-    let needs_linux = check_project_needs_linux(&project_key);
+    // Scan and match extras using flash model
+    let (matched_names, all_extras) = scan_and_match_extras(&pr, &languages, &changed_file_list, config).await;
 
-    let linux_source_path = if needs_linux {
-        match resolve_linux_source_from_env(&project_key) {
-            Ok(path) => {
-                // Env file defines the path — download into it if not present
-                let target = std::path::PathBuf::from(&path);
-                if target.is_dir() {
-                    eprintln!("  Linux 源码路径（来自配置）: {path}");
-                    path
-                } else {
-                    match cache.ensure_linux_source(&target).await {
-                        Ok(dir) => dir.to_string_lossy().to_string(),
-                        Err(e) => {
-                            eprintln!("  警告：Linux 源码准备失败: {e}");
-                            String::new()
-                        }
-                    }
-                }
-            }
-            Err(()) => String::new(),
-        }
-    } else {
-        String::new()
-    };
+    // Resolve linux source path from matched extras
+    let linux_source_path = resolve_linux_source(&matched_names, &all_extras, &cache).await;
 
-    let profiles_dir = crate::prompts::resolve_projects_dir()
+    let extras_dir = extras::resolve_extras_dir()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
 
@@ -127,10 +106,91 @@ pub async fn build_prompt_context_with_cache(
         changed_file_list,
         linux_source_path,
         project_review_extra: String::new(),
-        profiles_dir,
+        extras_dir,
     };
 
-    Ok((ctx, pr))
+    Ok((ctx, pr, matched_names, all_extras))
+}
+
+/// Scan extras and match using flash model.
+async fn scan_and_match_extras(
+    pr: &PullRequest,
+    languages: &[String],
+    changed_file_list: &[ChangedFileEntry],
+    config: &AppConfig,
+) -> (Vec<String>, Vec<Extra>) {
+    let Some(extras_dir) = extras::resolve_extras_dir() else {
+        return (vec![], vec![]);
+    };
+
+    let all_extras = extras::scan_extras(&extras_dir);
+    if all_extras.is_empty() {
+        return (vec![], vec![]);
+    }
+
+    eprintln!("  发现 {} 个 review extra(s)", all_extras.len());
+
+    let file_paths: Vec<String> = changed_file_list
+        .iter()
+        .map(|f| {
+            if f.additions > 0 || f.deletions > 0 {
+                format!("{} ({}, +{}/-{})", f.path, f.status, f.additions, f.deletions)
+            } else {
+                format!("{} ({})", f.path, f.status)
+            }
+        })
+        .collect();
+
+    let metadata = PrMetadata {
+        title: pr.title.clone(),
+        description: pr.body.clone().unwrap_or_default(),
+        languages: languages.to_vec(),
+        changed_file_list: file_paths,
+        repo_full_name: pr.base_repo_full_name.clone(),
+        branch: format!("{} -> {}", pr.source_branch, pr.target_branch),
+    };
+
+    let matched = extras::match_extras(&metadata, &all_extras, config).await;
+    (matched, all_extras)
+}
+
+/// Resolve LINUX_SOURCE_PATH from matched extras' env files.
+async fn resolve_linux_source(
+    matched_names: &[String],
+    all_extras: &[Extra],
+    cache: &GitCache,
+) -> String {
+    // Find the first matched extra that has LINUX_SOURCE_PATH
+    let extra = matched_names
+        .iter()
+        .find_map(|name| all_extras.iter().find(|e| e.name == *name && e.env_vars.contains_key("LINUX_SOURCE_PATH")));
+
+    let Some(extra) = extra else {
+        return String::new();
+    };
+
+    let path = &extra.env_vars["LINUX_SOURCE_PATH"];
+    let abs = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        std::env::current_dir()
+            .map(|d| d.join(path).to_string_lossy().to_string())
+            .unwrap_or(path.to_string())
+    };
+
+    let target = std::path::PathBuf::from(&abs);
+    if target.is_dir() {
+        eprintln!("  Linux 源码路径（来自配置）: {abs}");
+        return abs;
+    }
+
+    match cache.ensure_linux_source(&target).await {
+        Ok(dir) => dir.to_string_lossy().to_string(),
+        Err(e) => {
+            eprintln!("  警告：Linux 源码准备失败: {e}");
+            String::new()
+        }
+    }
 }
 
 fn token_for_platform(config: &AppConfig, platform: Platform) -> String {
@@ -139,41 +199,4 @@ fn token_for_platform(config: &AppConfig, platform: Platform) -> String {
         Platform::Gitee => config.gitee.token.clone().unwrap_or_default(),
         Platform::Gitea => config.gitea.token.clone().unwrap_or_default(),
     }
-}
-
-/// Check if a project needs Linux source by looking for a matching folder
-/// in the review-profiles directory.
-fn check_project_needs_linux(project_key: &str) -> bool {
-    if let Some(dir) = crate::prompts::resolve_projects_dir() {
-        return dir.join(project_key).join("pr_review_extra.hbs").exists();
-    }
-    false
-}
-
-/// Read `LINUX_SOURCE_PATH` from `review-profiles/{project}/env`.
-/// Returns the resolved absolute path (may not exist yet — caller decides to download).
-fn resolve_linux_source_from_env(project_key: &str) -> std::result::Result<String, ()> {
-    let dir = crate::prompts::resolve_projects_dir().ok_or(())?;
-    let env_file = dir.join(project_key).join("env");
-    let content = std::fs::read_to_string(&env_file).map_err(|_| ())?;
-    for line in content.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((key, value)) = line.split_once('=')
-            && key.trim() == "LINUX_SOURCE_PATH"
-        {
-            let path = value.trim().trim_matches('"');
-            let abs = if path.starts_with('/') {
-                path.to_string()
-            } else {
-                std::env::current_dir()
-                    .map(|d| d.join(path).to_string_lossy().to_string())
-                    .unwrap_or(path.to_string())
-            };
-            return Ok(abs);
-        }
-    }
-    Err(())
 }

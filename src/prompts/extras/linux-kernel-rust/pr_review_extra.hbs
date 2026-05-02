@@ -1,6 +1,6 @@
-## openkylin/x-kernel 项目专属审查要求
+## Rust 内核/OS 项目专属审查要求
 
-本 PR 属于 openkylin/x-kernel 项目（基于 Linux 内核的 Rust 重写），请额外执行以下审查：
+本 PR 涉及 Rust 编写的内核/操作系统代码（基于 Linux 内核的 Rust 重写），请额外执行以下审查：
 
 {{#if linux_source_path}}
 **Linux 内核源码路径：** `{{linux_source_path}}`
@@ -39,7 +39,7 @@
 
 5. **Rust 惯用法检查**：这个写法在 Rust 中是否遵循社区共同认可的习惯、模式与最佳实践（体现在官方文档、Clippy 建议、Rust API 设计指南中）？如果不是，说明更好的做法。
 
-6. **Asterinas 编码规范符合度**（完整规范可用 `readfile` 工具读取 `{{profiles_dir}}/openkylin--x-kernel/asterinas-coding-guidelines.md`）：
+6. **Asterinas 编码规范符合度**（完整规范可用 `readfile` 工具读取 `{{extras_dir}}/linux-kernel-rust/asterinas-coding-guidelines.md`）：
    - **命名**：描述性命名、名称中编码单位（如 `timeout_ns`）、布尔名用 `is_`/`has_` 前缀、闭包变量以 `_fn` 结尾、类型名遵循 CamelCase + 缩写标题大小写（如 `Tcp` 而非 `TCP`）
    - **注释**：解释 why 而非 what、记录非显而易见的设计决策、引用 POSIX/Linux man page 等规范来源
    - **函数**：保持小而聚焦、不混合抽象层级、最小化嵌套（<3 层）、避免布尔参数

@@ -1,8 +1,8 @@
 use crate::error::{Result, XReviewError};
+use crate::extras;
 use handlebars::Handlebars;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::path::Path;
 
 const REVIEW_SYSTEM: &str = include_str!("templates/pr_review_system.hbs");
 const REVIEW_USER: &str = include_str!("templates/pr_review_user.hbs");
@@ -12,49 +12,6 @@ const IMPROVE_SYSTEM: &str = include_str!("templates/pr_improve_system.hbs");
 const IMPROVE_USER: &str = include_str!("templates/pr_improve_user.hbs");
 const ASK_SYSTEM: &str = include_str!("templates/pr_ask_system.hbs");
 const ASK_USER: &str = include_str!("templates/pr_ask_user.hbs");
-
-/// Resolve the review profiles directory:
-/// 1. `X_REVIEW_PROFILES_DIR` env var if set
-/// 2. `{cwd}/review-profiles/` if it exists
-/// 3. None
-pub fn resolve_projects_dir() -> Option<std::path::PathBuf> {
-    if let Ok(dir) = std::env::var("X_REVIEW_PROFILES_DIR") {
-        let p = std::path::PathBuf::from(dir);
-        if p.is_dir() {
-            return Some(p);
-        }
-    }
-    let cwd = std::env::current_dir().ok()?;
-    let default = cwd.join("review-profiles");
-    if default.is_dir() {
-        return Some(default);
-    }
-    None
-}
-
-/// Load all `pr_review_extra.hbs` from a projects directory.
-/// Directory structure: `{projects_dir}/{owner}--{repo}/pr_review_extra.hbs`
-fn load_external_projects(dir: &Path) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return map;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let name = match path.file_name().and_then(|n| n.to_str()) {
-            Some(n) => n.to_string(),
-            None => continue,
-        };
-        let tmpl_path = path.join("pr_review_extra.hbs");
-        if let Ok(content) = std::fs::read_to_string(&tmpl_path) {
-            map.insert(name, content);
-        }
-    }
-    map
-}
 
 pub struct PromptManager {
     hb: Handlebars<'static>,
@@ -81,13 +38,16 @@ impl PromptManager {
         hb.register_template_string("ask_user", ASK_USER)
             .map_err(|e| XReviewError::Template(format!("ask_user: {e}")))?;
 
-        // Load project templates from external projects directory
-        if let Some(dir) = resolve_projects_dir() {
-            eprintln!("  加载项目模板目录: {}", dir.display());
-            for (name, tmpl) in load_external_projects(&dir) {
-                let template_name = format!("project_{name}_review_extra");
-                hb.register_template_string(&template_name, tmpl)
-                    .map_err(|e| XReviewError::Template(format!("project {name}: {e}")))?;
+        // Load extras templates from review-extras directory
+        if let Some(dir) = extras::resolve_extras_dir() {
+            eprintln!("  加载 extras 目录: {}", dir.display());
+            let scanned = extras::scan_extras(&dir);
+            for extra in &scanned {
+                let template_name = format!("extra_{}_review_extra", extra.name);
+                hb.register_template_string(&template_name, &extra.template)
+                    .map_err(|e| {
+                        XReviewError::Template(format!("extra {}: {e}", extra.name))
+                    })?;
             }
         }
 
@@ -100,20 +60,30 @@ impl PromptManager {
             .map_err(|e| XReviewError::Template(format!("Render '{template}': {e}")))
     }
 
-    /// Render a project-specific review extra prompt.
-    /// Returns empty string if no project template matches.
-    pub fn render_project_review_extra(
+    /// Render matched extras' review prompts.
+    pub fn render_extras_review_extra(
         &self,
-        repo_full_name: &str,
+        matched_extra_names: &[String],
         ctx: &PromptContext,
     ) -> Result<String> {
-        let key = repo_full_name.replace('/', "--");
-        let template_name = format!("project_{key}_review_extra");
-        if self.hb.has_template(&template_name) {
-            self.render(&template_name, ctx)
-        } else {
-            Ok(String::new())
+        let mut parts = Vec::new();
+        for name in matched_extra_names {
+            let template_name = format!("extra_{name}_review_extra");
+            if self.hb.has_template(&template_name) {
+                match self.render(&template_name, ctx) {
+                    Ok(rendered) if !rendered.is_empty() => {
+                        parts.push(rendered);
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        eprintln!("  警告：渲染 extra '{name}' 失败: {e}");
+                    }
+                }
+            } else {
+                eprintln!("  警告：extra '{name}' 模板未找到");
+            }
         }
+        Ok(parts.join("\n\n---\n\n"))
     }
 
     pub fn review_prompts(&self, ctx: &PromptContext) -> Result<(String, String)> {
@@ -157,11 +127,10 @@ pub struct PromptContext {
     pub cache_path: String,
     pub changed_file_list: Vec<ChangedFileEntry>,
     pub linux_source_path: String,
-    /// Pre-rendered project-specific review extra content.
-    /// Empty string when no project template matches.
+    /// Pre-rendered extras review content (concatenation of all matched extras).
     pub project_review_extra: String,
-    /// Absolute path to the review-profiles directory (for readfile access).
-    pub profiles_dir: String,
+    /// Absolute path to the review-extras directory (for readfile access).
+    pub extras_dir: String,
 }
 
 #[derive(Debug, Serialize)]

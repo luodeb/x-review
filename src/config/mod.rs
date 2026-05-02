@@ -35,6 +35,15 @@ impl AppConfig {
         if let Ok(v) = std::env::var("X_REVIEW_AI_MODEL") {
             self.ai.model = v;
         }
+        if let Ok(v) = std::env::var("X_REVIEW_AI_FLASH_MODEL") {
+            self.flash_ai.model = Some(v);
+        }
+        if let Ok(v) = std::env::var("X_REVIEW_AI_FLASH_BASE_URL") {
+            self.flash_ai.base_url = Some(v);
+        }
+        if let Ok(v) = std::env::var("X_REVIEW_AI_FLASH_API_KEY") {
+            self.flash_ai.api_key = Some(v);
+        }
         if let Ok(v) = std::env::var("X_REVIEW_GITHUB_TOKEN") {
             self.github.token = Some(v);
         }

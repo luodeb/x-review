@@ -22,13 +22,21 @@ cp .env.example .env
 | `X_REVIEW_GITHUB_TOKEN` | GitHub 个人访问令牌 |
 | `X_REVIEW_GITEA_TOKEN` | Gitea 个人访问令牌 |
 
-### 2. 构建
+### 2. 初始化
+
+```bash
+cargo run -- init
+```
+
+自动在当前目录生成 `review-extras/`，包含默认的审查模板（Rust 内核/OS 项目）。
+
+### 3. 构建
 
 ```bash
 cargo build --release
 ```
 
-### 3. 使用
+### 4. 使用
 
 **CLI 审查 PR：**
 
@@ -46,6 +54,9 @@ cargo run -- review --pr "https://github.com/owner/repo/pull/123" --max-findings
 **其他命令：**
 
 ```bash
+# 初始化 review-extras
+cargo run -- init
+
 # 生成 PR 描述
 cargo run -- describe --pr "https://gitee.com/owner/repo/pulls/123"
 
@@ -98,35 +109,58 @@ cargo run -- serve --transport http --port 8000
 | `improve_code` | AI 代码改进建议 |
 | `ask_question` | AI 问答 |
 
-## 项目审查配置（Review Profiles）
+## Review Extras
 
-为不同项目定制审查规则。在 `review-profiles/` 目录下按项目创建子目录：
+Review extras 是可复用的审查维度模块。每个 extra 是独立的目录，包含匹配描述和审查 prompt。审查时，flash 模型会根据 PR 元数据自动匹配相关的 extras，将匹配到的 prompt 注入审查流程。
+
+### 目录结构
 
 ```
-review-profiles/
-  openkylin--x-kernel/         # 对应 openkylin/x-kernel 项目
-    pr_review_extra.hbs         # 项目专属审查 prompt（Handlebars 模板）
-    env                         # 环境变量配置
+review-extras/                      # 由 `x-review init` 生成
+  linux-kernel-rust/
+    extra.toml                      # 描述 + 环境变量
+    pr_review_extra.hbs             # 审查 prompt 模板
+    asterinas-coding-guidelines.md  # 参考文档
 ```
 
-**`env` 文件** — 定义项目专属变量：
+### extra.toml 格式
 
-```bash
-# Linux 源码路径（相对或绝对路径）
-# 如果路径不存在，首次审查时会自动下载解压到此位置
-LINUX_SOURCE_PATH=.x-review-cache/linux-7.0
+```toml
+description = """
+关键词：Rust, kernel, syscall, linux
+适用场景：修改 Rust 编写的内核/OS 项目代码
+匹配条件：diff 涉及 .rs 文件，包含 syscall_*、KResult 等
+"""
+
+[env]
+LINUX_SOURCE_PATH = ".x-review-cache/linux-7.0"
 ```
 
-**`pr_review_extra.hbs`** — 审查时会注入到 prompt 中，可引用 PromptContext 的所有变量（如 `{{linux_source_path}}`、`{{cache_path}}`）。
+- `description`：flash 模型用于判断是否匹配此 extra
+- `[env]`：可选的环境变量，匹配成功后生效（如 `LINUX_SOURCE_PATH` 会触发 Linux 源码自动下载）
+- `pr_review_extra.hbs`：Handlebars 模板，可引用 `{{cache_path}}`、`{{linux_source_path}}`、`{{extras_dir}}` 等变量
 
-新增项目只需建目录 + 放文件，无需改代码。目录命名规则：`{owner}--{repo}`（`/` 替换为 `--`）。
+### 新增 Extra
+
+1. 在 `review-extras/` 下创建新目录
+2. 放入 `extra.toml`（必须）和 `pr_review_extra.hbs`（必须）
+3. 可放入参考文档（`.md` 文件），模板中通过 `{{extras_dir}}/<extra-name>/<file>` 引用
+
+无需改代码，下次审查自动生效。
+
+### 内嵌模板
+
+默认 extras 模板存放在 `src/prompts/extras/`，通过 `cargo run -- init` 将这些模板写入 `review-extras/`。
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | `X_REVIEW_CACHE_DIR` | `.x-review-cache/` | Git 仓库缓存目录 |
-| `X_REVIEW_PROFILES_DIR` | `review-profiles/` | 项目审查配置目录 |
+| `X_REVIEW_EXTRAS_DIR` | `review-extras/` | Review extras 目录 |
+| `X_REVIEW_AI_FLASH_MODEL` | 回退到 `X_REVIEW_AI_MODEL` | Extras 匹配用的轻量模型 |
+| `X_REVIEW_AI_FLASH_BASE_URL` | 回退到 `X_REVIEW_AI_BASE_URL` | Flash 模型 API 地址 |
+| `X_REVIEW_AI_FLASH_API_KEY` | 回退到 `X_REVIEW_AI_API_KEY` | Flash 模型 API Key |
 | `X_REVIEW_LINUX_SOURCE_URL` | 清华镜像 linux-7.0 | Linux 源码下载地址 |
 
 ## 缓存目录
@@ -135,12 +169,11 @@ LINUX_SOURCE_PATH=.x-review-cache/linux-7.0
 
 ```
 .x-review-cache/
-  openkylin--x-kernel/     # 项目代码（切换到 PR 分支）
-  linux-7.0/               # Linux 内核源码（由 profile env 配置路径）
-  linux-7.0.tar.xz         # 下载缓存（复用，不重复下载）
+  rcore-os--tgoskits/     # 项目代码（切换到 PR 分支）
+  linux-7.0/              # Linux 内核源码（由 extra env 配置路径）
+  linux-7.0.tar.xz        # 下载缓存（复用，不重复下载）
 ```
 
 - 后续审查自动 fetch 更新，不重复克隆
 - PR 来自 fork 时自动添加 fork remote
 - 支持 `X_REVIEW_CACHE_DIR` 自定义位置
-```
